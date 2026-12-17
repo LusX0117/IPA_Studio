@@ -280,7 +280,7 @@ class _TaskCard extends StatelessWidget {
                       filePath: task.outputPath!,
                       title: task.app.name,
                     ),
-                    icon: const Icon(Icons.phonelink_install_rounded, size: 15),
+                    icon: const Icon(Icons.install_mobile_rounded, size: 15),
                     label: const Text('安装到手机'),
                   ),
                   TextButton.icon(
@@ -288,7 +288,7 @@ class _TaskCard extends StatelessWidget {
                     icon: const Icon(Icons.folder_open_outlined, size: 15),
                     label: const Text('定位文件'),
                   ),
-                ]
+                ],
                 IconButton(
                   tooltip: '移除记录',
                   onPressed: () => state.removeDownload(task.id),

@@ -286,7 +286,7 @@ class _FileCard extends StatelessWidget {
             ],
             IconButton(
               tooltip: '安装到手机',
-              icon: const Icon(Icons.phonelink_install_rounded, size: 18),
+              icon: const Icon(Icons.install_mobile_rounded, size: 18),
               onPressed: onInstall,
             ),
             IconButton(
