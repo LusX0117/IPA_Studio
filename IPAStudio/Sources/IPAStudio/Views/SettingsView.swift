@@ -67,6 +67,26 @@ struct SettingsView: View {
 
             Divider().overlay(AppTheme.hairline)
 
+            VStack(alignment: .leading, spacing: 8) {
+                Text("同时下载任务数")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Picker("并发数", selection: Binding(
+                    get: { state.settings.maxConcurrentDownloads },
+                    set: { state.setMaxConcurrentDownloads($0) }
+                )) {
+                    ForEach(1...5, id: \.self) { value in
+                        Text("\(value) 个").tag(value)
+                    }
+                }
+                .pickerStyle(.segmented)
+                Text("超出上限的任务会自动排队。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+
+            Divider().overlay(AppTheme.hairline)
+
             Button {
                 state.openDownloadsFolder()
             } label: {

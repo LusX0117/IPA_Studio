@@ -46,6 +46,10 @@ struct DownloadTask: Identifiable, Equatable {
         status == .queued || status == .downloading
     }
 
+    var isFinished: Bool {
+        status == .completed || status == .failed || status == .cancelled
+    }
+
     var progressDescription: String {
         if reportedPercent != nil {
             if let totalBytes, totalBytes > 0 {

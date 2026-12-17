@@ -68,12 +68,20 @@ final class AppState: ObservableObject {
     let client: IpatoolClient?
 
     // 下载队列的内部调度状态。跨文件扩展需要访问，因此放在主类中。
-    var queueTask: Task<Void, Never>?
-    var activeWorkTask: Task<Void, Never>?
+    /// 并发下载：每个任务对应一个 work task，字典键即任务 id。
+    var workTasks: [UUID: Task<Void, Never>] = [:]
     var cancelledTaskIDs: Set<UUID> = []
 
     static let progressSampleInterval: TimeInterval = 0.5
     static let progressPollInterval: UInt64 = 200_000_000
+
+    var runningDownloadCount: Int {
+        downloadTasks.filter { $0.status == .downloading }.count
+    }
+
+    var queuedDownloadCount: Int {
+        downloadTasks.filter { $0.status == .queued }.count
+    }
 
     var activeTask: DownloadTask? {
         guard let activeTaskID else { return nil }

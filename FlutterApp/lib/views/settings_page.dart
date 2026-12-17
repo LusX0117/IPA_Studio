@@ -99,6 +99,29 @@ class SettingsPage extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         SectionCard(
+          title: '下载并发',
+          subtitle: '同时进行的下载任务数，其余任务自动排队',
+          icon: Icons.speed_rounded,
+          children: [
+            SegmentedButton<int>(
+              segments: const [
+                ButtonSegment(value: 1, label: Text('1')),
+                ButtonSegment(value: 2, label: Text('2')),
+                ButtonSegment(value: 3, label: Text('3')),
+                ButtonSegment(value: 4, label: Text('4')),
+                ButtonSegment(value: 5, label: Text('5')),
+              ],
+              selected: {settings.maxConcurrentDownloads},
+              onSelectionChanged: (values) {
+                if (values.isNotEmpty) {
+                  state.setMaxConcurrentDownloads(values.first);
+                }
+              },
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        SectionCard(
           title: '外观',
           subtitle: '主题会即时生效',
           icon: Icons.palette_outlined,

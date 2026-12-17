@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'devices_page.dart';
+import 'downloads_page.dart';
 import 'files_page.dart';
 import 'search_page.dart';
 import 'settings_page.dart';
@@ -24,6 +25,7 @@ class _MainShellState extends State<MainShell> {
 
   static const _navItems = [
     (icon: Icons.search_rounded, label: '搜索与下载'),
+    (icon: Icons.download_rounded, label: '下载管理'),
     (icon: Icons.phonelink_rounded, label: '设备与更新'),
     (icon: Icons.folder_open_rounded, label: '本地 IPA'),
     (icon: Icons.tune_rounded, label: '设置'),
@@ -46,9 +48,10 @@ class _MainShellState extends State<MainShell> {
     _handleTwoFactor(state.twoFactorRequired);
 
     final page = switch (_index) {
-      1 => const DevicesPage(),
-      2 => const FilesPage(),
-      3 => const SettingsPage(),
+      1 => const DownloadsPage(),
+      2 => const DevicesPage(),
+      3 => const FilesPage(),
+      4 => const SettingsPage(),
       _ => const SearchPage(),
     };
 

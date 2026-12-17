@@ -28,7 +28,7 @@
 - 口令按账号存入本机凭据存储；删除账号时一并清除
 - 搜索 App Store 应用，或直接输入 App Store 链接 / App ID（多个用逗号分隔）
 - 查看应用历史版本（版本号、最低 iOS、发布日期），可下载指定版本或最新版
-- 下载队列串行执行，带实时百分比进度与速度显示，可取消
+- **下载管理**：独立的「下载管理」页面，支持同时下载多个 IPA（并发数 1-5 可设置），超出上限自动排队；带实时百分比进度与速度显示，可取消、失败重试、移除记录和清空已完成
 - 下载完成后自动读取 IPA 元数据并按规则重命名，弹出完成提示
 - 本地 IPA 管理：Windows 支持打开文件 / 复制路径 / 在资源管理器中定位；macOS 支持 AirDrop 与系统分享、在 Finder 中定位；两端均可删除
 - 浅色 / 深色 / 跟随系统三种主题（Windows 版），macOS 跟随系统外观
@@ -67,7 +67,7 @@ Files/AppsList.txt             本地应用清单
 需要 Flutter SDK（Dart 3.4+）与 Windows 10+。构建脚本会从 `MainApp/windows_amd64/` 复制 ipatool 与依赖库到 `FlutterApp/assets/engine/windows/`，并在原生目录缺失时执行 `flutter create --platforms=windows` 生成 Runner 工程。
 
 ```powershell
-$env:VERSION = "5.3.2"
+$env:VERSION = "5.4.0"
 .\FlutterApp\scripts\build_windows.ps1
 ```
 
@@ -79,8 +79,8 @@ $env:VERSION = "5.3.2"
 
 ```bash
 SWIFT_BUILD_FLAGS=--disable-sandbox ./IPAStudio/build_app.sh
-./IPAStudio/make_dmg.sh 5.3.2
-mv IPA-Studio-5.3.2.dmg IPA-Studio-Native-5.3.2.dmg
+./IPAStudio/make_dmg.sh 5.4.0
+mv IPA-Studio-5.4.0.dmg IPA-Studio-Native-5.4.0.dmg
 ```
 
 调试时若想使用仓库外的引擎，可设置环境变量 `IPATOOL_PATH`。
@@ -92,13 +92,13 @@ mv IPA-Studio-5.3.2.dmg IPA-Studio-Native-5.3.2.dmg
 **发布方式一：推送标签（推荐）**
 
 ```bash
-git tag v5.3.2
-git push origin v5.3.2
+git tag v5.4.0
+git push origin v5.4.0
 ```
 
-标签支持 `v5.3.2` 或 `5.3.2` 两种写法。推送后自动触发，Release 中包含：
+标签支持 `v5.4.0` 或 `5.4.0` 两种写法。推送后自动触发，Release 中包含：
 
-- `IPA-Studio-Native-5.3.2.dmg`（SwiftUI 原生版，macOS）
+- `IPA-Studio-Native-5.4.0.dmg`（SwiftUI 原生版，macOS）
 - `IPA-Studio-Windows-x64.zip`（Flutter 版，Windows）
 
 **发布方式二：手动触发**

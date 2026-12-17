@@ -23,6 +23,8 @@ class AppSettings {
   bool includeMinIos;
   bool includeAccount;
   AppThemeMode themeMode;
+  /// 同时进行的下载任务数（1-5），其余任务排队。
+  int maxConcurrentDownloads;
 
   AppSettings({
     required this.outputDirectory,
@@ -30,6 +32,7 @@ class AppSettings {
     this.includeMinIos = true,
     this.includeAccount = true,
     this.themeMode = AppThemeMode.system,
+    this.maxConcurrentDownloads = 3,
   });
 
   AppSettings copyWith({
@@ -38,6 +41,7 @@ class AppSettings {
     bool? includeMinIos,
     bool? includeAccount,
     AppThemeMode? themeMode,
+    int? maxConcurrentDownloads,
   }) {
     return AppSettings(
       outputDirectory: outputDirectory ?? this.outputDirectory,
@@ -45,6 +49,7 @@ class AppSettings {
       includeMinIos: includeMinIos ?? this.includeMinIos,
       includeAccount: includeAccount ?? this.includeAccount,
       themeMode: themeMode ?? this.themeMode,
+      maxConcurrentDownloads: maxConcurrentDownloads ?? this.maxConcurrentDownloads,
     );
   }
 
@@ -54,6 +59,7 @@ class AppSettings {
         'includeMinIOS': includeMinIos,
         'includeAccount': includeAccount,
         'themeMode': themeMode.storageValue,
+        'maxConcurrentDownloads': maxConcurrentDownloads,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -65,6 +71,9 @@ class AppSettings {
       themeMode: AppThemeModeX.fromStorage(
         (json['themeMode'] as String?) ?? 'system',
       ),
+      maxConcurrentDownloads: ((json['maxConcurrentDownloads'] as int?) ?? 3)
+          .clamp(1, 5)
+          .toInt(),
     );
   }
 

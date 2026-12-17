@@ -8,6 +8,7 @@ struct ContentView: View {
 
     enum SidebarItem: String, Hashable {
         case search
+        case downloads
         case devices
         case files
         case settings
@@ -25,6 +26,8 @@ struct ContentView: View {
                     Section {
                         navLabel("搜索与下载", systemImage: "magnifyingglass", tint: AppTheme.brandStart)
                             .tag(SidebarItem.search)
+                        navLabel("下载管理", systemImage: "square.and.arrow.down.on.square", tint: .blue)
+                            .tag(SidebarItem.downloads)
                         navLabel("设备与更新", systemImage: "iphone", tint: .teal)
                             .tag(SidebarItem.devices)
                         navLabel("本地 IPA", systemImage: "folder", tint: .orange)
@@ -49,6 +52,7 @@ struct ContentView: View {
         } detail: {
             Group {
                 switch selection {
+                case .downloads: DownloadsView(state: state)
                 case .devices: DevicesView(state: state)
                 case .files: FilesView(state: state)
                 case .settings: SettingsView(state: state)

@@ -23,35 +23,85 @@ extension AppState {
     }
 
     func cancelDownload(id: UUID? = nil) {
-        let target = id ?? activeTaskID
-        guard let target,
-              let task = downloadTasks.first(where: { $0.id == target }),
-              task.isActive else { return }
+        let targets: [UUID]
+        if let id {
+            targets = [id]
+        } else {
+            targets = workTasks.keys.filter { taskID in
+                downloadTasks.first(where: { $0.id == taskID })?.isActive == true
+            }
+        }
+        for target in targets {
+            guard let task = downloadTasks.first(where: { $0.id == target }),
+                  task.isActive else { continue }
+            cancelledTaskIDs.insert(target)
+            workTasks[target]?.cancel()
+            updateTask(id: target) {
+                $0.status = .cancelled
+                $0.message = "已取消"
+                $0.finishedAt = Date()
+            }
+            if activeTaskID == target { activeTaskID = nil }
+            appendLog("已取消下载：\(task.app.name)")
+        }
+        processQueue()
+    }
 
-        cancelledTaskIDs.insert(target)
-        if activeTaskID == target { activeWorkTask?.cancel() }
-        updateTask(id: target) {
-            $0.status = .cancelled
-            $0.message = "已取消"
+    /// 重新入队失败或已取消的任务。
+    func retryDownload(id: UUID) {
+        guard let task = downloadTasks.first(where: { $0.id == id }), !task.isActive else { return }
+        updateTask(id: id) {
+            $0.status = .queued
+            $0.message = "等待重试"
+            $0.bytesWritten = 0
+            $0.totalBytes = nil
+            $0.reportedPercent = nil
+            $0.speed = 0
+            $0.outputURL = nil
             $0.finishedAt = Date()
         }
-        appendLog("已取消下载：\(task.app.name)")
+        appendLog("重新排队：\(task.app.name)")
+        processQueue()
+    }
+
+    /// 从列表移除任务；正在下载的任务会先被取消。
+    func removeDownload(id: UUID) {
+        if let task = downloadTasks.first(where: { $0.id == id }), task.isActive {
+            cancelledTaskIDs.insert(id)
+            workTasks[id]?.cancel()
+        }
+        downloadTasks.removeAll { $0.id == id }
+        if activeTaskID == id { activeTaskID = nil }
+        processQueue()
+    }
+
+    func clearFinishedDownloads() {
+        downloadTasks.removeAll { $0.isFinished }
+    }
+
+    func setMaxConcurrentDownloads(_ value: Int) {
+        let clamped = min(5, max(1, value))
+        guard settings.maxConcurrentDownloads != clamped else { return }
+        settings.maxConcurrentDownloads = clamped
+        saveSettings()
+        processQueue()
     }
 
     // MARK: - 队列调度
 
-    /// 队列串行执行，避免并发请求触发 Apple 侧限流。
+    /// 同时运行最多 N 个任务，其余保持排队；有空位时自动补位。
     private func processQueue() {
-        guard queueTask == nil else { return }
-        queueTask = Task { @MainActor in
-            while let next = self.downloadTasks.first(where: { $0.status == .queued }) {
-                if Task.isCancelled { break }
-                let work = Task { @MainActor in await self.runTask(id: next.id) }
-                self.activeWorkTask = work
-                await work.value
-                self.activeWorkTask = nil
+        while workTasks.count < settings.maxConcurrentDownloads,
+              let next = downloadTasks.first(where: {
+                  $0.status == .queued && workTasks[$0.id] == nil
+              }) {
+            let id = next.id
+            workTasks[id] = Task { @MainActor in
+                await self.runTask(id: id)
+                self.workTasks.removeValue(forKey: id)
+                if self.activeTaskID == id { self.activeTaskID = self.workTasks.keys.first }
+                self.processQueue()
             }
-            self.queueTask = nil
         }
     }
 
@@ -100,7 +150,8 @@ extension AppState {
 
         let safeName = FileNameSanitizer.sanitize(app.name)
         let versionLabel = FileNameSanitizer.sanitize(task.versionLabel)
-        let temporaryName = "\(safeName)_\(versionLabel).download.ipa"
+        // 并发任务用各自 id 作为临时文件前缀，避免互相清理/覆盖。
+        let temporaryName = "\(safeName)_\(versionLabel)_\(id.uuidString).download.ipa"
         let temporaryURL = outputDirectory.appendingPathComponent(temporaryName)
         DownloadTempFiles.remove(in: outputDirectory, prefix: temporaryName)
 
@@ -135,8 +186,8 @@ extension AppState {
             home: home(forAccountID: task.accountID),
             passphrase: passphrase(forAccountID: task.accountID),
             onProgress: { percent in
-                Task { @MainActor [weak self] in
-                    self?.updateTask(id: id) { $0.reportedPercent = percent }
+                Task { @MainActor in
+                    self.updateTask(id: id) { $0.reportedPercent = percent }
                 }
             }
         )

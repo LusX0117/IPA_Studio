@@ -120,11 +120,18 @@ class AppState extends ChangeNotifier {
   String? enginePath;
 
   IpatoolClient? _client;
-  ProcessHandle? _activeProcess;
+  /// 并发下载：每个任务独立进程句柄与进度定时器，避免互相覆盖。
+  final Map<String, ProcessHandle> _processes = <String, ProcessHandle>{};
+  final Map<String, Timer> _progressTimers = <String, Timer>{};
+  final Set<String> _runningTaskIds = <String>{};
   final Set<String> _cancelledTaskIds = <String>{};
-  bool _queueRunning = false;
-  Timer? _progressTimer;
   late Map<int, int> _sizeCache;
+
+  int get maxConcurrentDownloads => settings.maxConcurrentDownloads;
+  int get runningDownloadCount =>
+      downloadTasks.where((task) => task.status == DownloadStatus.downloading).length;
+  int get queuedDownloadCount =>
+      downloadTasks.where((task) => task.status == DownloadStatus.queued).length;
 
   String get missingEngineMessage =>
       '未找到下载引擎 ${IpatoolLocator.executableName}。请重新构建应用，或设置环境变量 IPATOOL_PATH 指向可执行文件。';
@@ -747,35 +754,77 @@ class AppState extends ChangeNotifier {
     if (task == null || !task.isActive) return;
 
     _cancelledTaskIds.add(target);
-    if (activeTaskId == target) _activeProcess?.kill();
+    _processes[target]?.kill();
     task.status = DownloadStatus.cancelled;
     task.message = '已取消';
     task.finishedAt = DateTime.now();
+    if (activeTaskId == target) activeTaskId = null;
+    notifyListeners();
     appendLog('已取消下载：${task.app.name}');
+    _processQueue();
   }
 
-  void _processQueue() {
-    if (_queueRunning) return;
-    _queueRunning = true;
-    _runQueue();
+  /// 重新入队失败或已取消的任务。
+  void retryDownload(String id) {
+    for (final task in downloadTasks) {
+      if (task.id != id || task.isActive) continue;
+      task.status = DownloadStatus.queued;
+      task.message = '等待重试';
+      task.bytesWritten = 0;
+      task.totalBytes = null;
+      task.reportedPercent = null;
+      task.speed = 0;
+      task.outputPath = null;
+      task.finishedAt = DateTime.now();
+      appendLog('重新排队：${task.app.name}');
+      break;
+    }
+    notifyListeners();
+    _processQueue();
   }
 
-  Future<void> _runQueue() async {
-    try {
-      while (true) {
-        DownloadTask? next;
-        for (final task in downloadTasks) {
-          if (task.status == DownloadStatus.queued) {
-            next = task;
-            break;
-          }
-        }
-        if (next == null) break;
-        await _runTask(next);
+  /// 从列表移除任务；正在下载的任务会先被取消。
+  void removeDownload(String id) {
+    for (final task in downloadTasks) {
+      if (task.id == id && task.isActive) {
+        _cancelledTaskIds.add(id);
+        _processes[id]?.kill();
       }
-    } finally {
-      _queueRunning = false;
-      notifyListeners();
+    }
+    downloadTasks.removeWhere((task) => task.id == id);
+    if (activeTaskId == id) activeTaskId = null;
+    notifyListeners();
+    _processQueue();
+  }
+
+  void clearFinishedDownloads() {
+    downloadTasks.removeWhere((task) => task.isFinished);
+    notifyListeners();
+  }
+
+  Future<void> setMaxConcurrentDownloads(int value) async {
+    final clamped = value.clamp(1, 5).toInt();
+    if (settings.maxConcurrentDownloads == clamped) return;
+    settings = settings.copyWith(maxConcurrentDownloads: clamped);
+    await _saveSettings();
+    notifyListeners();
+    _processQueue();
+  }
+
+  /// 调度器：只要运行中的任务少于上限，就继续从队列取任务启动。
+  void _processQueue() {
+    while (_runningTaskIds.length < settings.maxConcurrentDownloads) {
+      DownloadTask? next;
+      for (final task in downloadTasks) {
+        if (task.status == DownloadStatus.queued &&
+            !_runningTaskIds.contains(task.id)) {
+          next = task;
+          break;
+        }
+      }
+      if (next == null) break;
+      _runningTaskIds.add(next.id);
+      unawaited(_runTask(next));
     }
   }
 
@@ -791,6 +840,9 @@ class AppState extends ChangeNotifier {
     final client = _client;
     if (client == null) {
       _failTask(task, missingEngineMessage);
+      _runningTaskIds.remove(task.id);
+      notifyListeners();
+      _processQueue();
       return;
     }
 
@@ -813,14 +865,17 @@ class AppState extends ChangeNotifier {
 
       final safeName = sanitizeFileName(task.app.name);
       final versionLabel = sanitizeFileName(task.versionLabel);
-      final temporaryName = '${safeName}_${versionLabel}.download.ipa';
+      // 并发任务用各自 id 作为临时文件前缀，避免互相清理/覆盖。
+      final temporaryName =
+          '${safeName}_${versionLabel}_${task.id}.download.ipa';
       _removeTempFiles(directory, temporaryName);
       final temporaryPath =
           '${directory.path}${Platform.pathSeparator}$temporaryName';
 
       var lastBytes = 0;
       var lastTime = DateTime.now();
-      _progressTimer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+      final timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
+        if (task.status != DownloadStatus.downloading) return;
         final size = _largestTempSize(directory, temporaryName);
         final now = DateTime.now();
         final elapsed = now.difference(lastTime).inMicroseconds / 1000000;
@@ -833,6 +888,7 @@ class AppState extends ChangeNotifier {
           notifyListeners();
         }
       });
+      _progressTimers[task.id] = timer;
 
       appendLog('开始下载：${task.app.name}（ID ${task.app.appId}）');
       task.message = '正在连接 App Store…';
@@ -844,7 +900,13 @@ class AppState extends ChangeNotifier {
         outputPath: temporaryPath,
         home: homeForAccount(task.accountId),
         passphrase: await passphraseFor(task.accountId),
-        onStart: (process) => _activeProcess = process,
+        onStart: (process) {
+          if (task.status == DownloadStatus.downloading) {
+            _processes[task.id] = process;
+          } else {
+            process.kill();
+          }
+        },
         onProgress: (percent) {
           if (task.reportedPercent != percent) {
             task.reportedPercent = percent;
@@ -892,11 +954,12 @@ class AppState extends ChangeNotifier {
     } catch (error) {
       _failTask(task, '$error');
     } finally {
-      _progressTimer?.cancel();
-      _progressTimer = null;
-      _activeProcess = null;
+      _progressTimers.remove(task.id)?.cancel();
+      _processes.remove(task.id);
+      _runningTaskIds.remove(task.id);
       if (activeTaskId == task.id) activeTaskId = null;
       notifyListeners();
+      _processQueue();
     }
   }
 

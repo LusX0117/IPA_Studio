@@ -40,6 +40,11 @@ class DownloadTask {
   bool get isActive =>
       status == DownloadStatus.queued || status == DownloadStatus.downloading;
 
+  bool get isFinished =>
+      status == DownloadStatus.completed ||
+      status == DownloadStatus.failed ||
+      status == DownloadStatus.cancelled;
+
   String get progressDescription {
     if (reportedPercent != null) {
       if (totalBytes != null && totalBytes! > 0) {
