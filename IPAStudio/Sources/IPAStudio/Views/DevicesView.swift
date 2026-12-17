@@ -273,11 +273,21 @@ private struct UpdateCandidatesSheet: View {
         VStack(spacing: 14) {
             ModalHeader(
                 systemImage: "arrow.triangle.2.circlepath",
-                title: "发现可用更新",
+                title: state.isCheckingUpdates ? "正在检查更新" : "发现可用更新",
                 subtitle: "按设备快照与账号区服比对，勾选后加入下载队列"
             )
 
-            if state.updateCandidates.isEmpty {
+            if state.isCheckingUpdates {
+                VStack(spacing: 12) {
+                    ProgressView()
+                        .frame(width: 28, height: 28)
+                    Text(state.updateCheckProgress.isEmpty ? "正在检查更新…" : state.updateCheckProgress)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity, minHeight: 220)
+            } else if state.updateCandidates.isEmpty {
                 EmptyStateView(
                     systemImage: "checkmark.circle",
                     title: "没有发现更新",
@@ -314,7 +324,7 @@ private struct UpdateCandidatesSheet: View {
             HStack {
                 Spacer()
                 Button("关闭") { dismiss() }
-                if !state.updateCandidates.isEmpty {
+                if !state.isCheckingUpdates && !state.updateCandidates.isEmpty {
                     Button {
                         state.downloadSelectedUpdates()
                         dismiss()

@@ -102,6 +102,8 @@ extension AppState {
 
         isCheckingUpdates = true
         clearUpdateResults()
+        let checkableCount = snapshot.apps.filter { $0.canCheckUpdates }.count
+        updateCheckProgress = "正在检查更新：共 \(checkableCount) 个应用…"
         defer {
             isCheckingUpdates = false
             updateCheckProgress = ""

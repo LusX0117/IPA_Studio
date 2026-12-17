@@ -124,6 +124,8 @@ extension AppStateDevices on AppState {
 
     isCheckingUpdates = true;
     clearUpdateResults();
+    final checkableCount = snapshot.apps.where((app) => app.canCheckUpdates).length;
+    updateCheckProgress = '正在检查更新：共 $checkableCount 个应用…';
     notifyListeners();
     try {
       final candidates = await checker.check(

@@ -115,9 +115,9 @@ class DevicesPage extends StatelessWidget {
                           child: FilledButton.icon(
                             onPressed: state.isCheckingUpdates || state.accounts.isEmpty
                                 ? null
-                                : () async {
-                                    await state.checkDeviceUpdates();
-                                    if (context.mounted) _showUpdateCandidates(context, state);
+                                : () {
+                                    state.checkDeviceUpdates();
+                                    _showUpdateCandidates(context, state);
                                   },
                             icon: const Icon(Icons.system_update_rounded, size: 16),
                             label: const Text('检查更新'),
@@ -215,63 +215,95 @@ class DevicesPage extends StatelessWidget {
   void _showUpdateCandidates(BuildContext context, AppState state) {
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('发现可用更新'),
-        content: SizedBox(
-          width: 560,
-          child: state.updateCandidates.isEmpty
-              ? const Text('所有应用在各账号区服下都是最新版本，或暂未找到对应区服。')
-              : Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Row(
-                      children: [
-                        TextButton(
-                          onPressed: () => state.selectAllUpdateCandidates(true),
-                          child: const Text('全选'),
-                        ),
-                        TextButton(
-                          onPressed: () => state.selectAllUpdateCandidates(false),
-                          child: const Text('取消全选'),
-                        ),
-                        const Spacer(),
-                        Text(
-                          '已选 ${state.selectedUpdateIds.length} / ${state.updateCandidates.length}',
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                      ],
-                    ),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 360),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          children: [
-                            for (final item in state.updateCandidates)
-                              _UpdateCandidateTile(item: item, state: state),
-                          ],
-                        ),
+      barrierDismissible: false,
+      builder: (_) => AnimatedBuilder(
+        animation: state,
+        builder: (context, _) {
+          final checking = state.isCheckingUpdates;
+          final progress = state.updateCheckProgress;
+          return AlertDialog(
+            title: Text(checking ? '正在检查更新' : '发现可用更新'),
+            content: SizedBox(
+              width: checking ? 360 : 560,
+              child: checking
+                  ? Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: 14),
+                          Expanded(
+                            child: Text(
+                              progress.isEmpty ? '正在检查更新…' : progress,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                  ],
+                    )
+                  : (state.updateCandidates.isEmpty
+                      ? const Text('所有应用在各账号区服下都是最新版本，或暂未找到对应区服。')
+                      : Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                TextButton(
+                                  onPressed: () =>
+                                      state.selectAllUpdateCandidates(true),
+                                  child: const Text('全选'),
+                                ),
+                                TextButton(
+                                  onPressed: () =>
+                                      state.selectAllUpdateCandidates(false),
+                                  child: const Text('取消全选'),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  '已选 ${state.selectedUpdateIds.length} / ${state.updateCandidates.length}',
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                              ],
+                            ),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 360),
+                              child: SingleChildScrollView(
+                                child: Column(
+                                  children: [
+                                    for (final item in state.updateCandidates)
+                                      _UpdateCandidateTile(
+                                          item: item, state: state),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        )),
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close_rounded, size: 16),
+                label: const Text('关闭'),
+              ),
+              if (!checking)
+                FilledButton.icon(
+                  onPressed: state.selectedUpdateIds.isEmpty
+                      ? null
+                      : () {
+                          state.downloadSelectedUpdates();
+                          Navigator.of(context).pop();
+                        },
+                  icon: const Icon(Icons.download_rounded, size: 16),
+                  label: const Text('下载选中项'),
                 ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () => Navigator.of(context).pop(),
-            icon: const Icon(Icons.close_rounded, size: 16),
-            label: const Text('关闭'),
-          ),
-          FilledButton.icon(
-            onPressed: state.selectedUpdateIds.isEmpty
-                ? null
-                : () {
-                    state.downloadSelectedUpdates();
-                    Navigator.of(context).pop();
-                  },
-            icon: const Icon(Icons.download_rounded, size: 16),
-            label: const Text('下载选中项'),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
   }
