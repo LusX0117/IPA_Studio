@@ -87,6 +87,29 @@ extension AppState {
         appendLog("已删除设备快照。")
     }
 
+    // MARK: - 有线安装
+
+    /// 通过 USB / Wi-Fi 安装 IPA，返回是否成功。
+    func installIpa(at url: URL, to device: ConnectedDevice) async -> Bool {
+        guard DeviceClient.toolsAvailable() else {
+            errorMessage = "未找到设备工具，请重新构建应用。"
+            return false
+        }
+        appendLog("开始安装到设备：\(device.name) · \(device.udid)")
+        let result = await DeviceClient.installIpa(at: url, to: device)
+        let output = result?.stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+            ? result?.stderr.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            : result?.stdout.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard let result, result.exitCode == 0 else {
+            let message = output.isEmpty ? "安装失败" : output
+            errorMessage = "安装失败：\(message)"
+            appendLog("安装失败：\(device.name) · \(message)")
+            return false
+        }
+        appendLog("安装完成：\(device.name)\n\(output)")
+        return true
+    }
+
     // MARK: - 更新检查
 
     /// 跨账号轮询检查更新，产出候选清单供手动确认。

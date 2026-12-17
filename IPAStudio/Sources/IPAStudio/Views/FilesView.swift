@@ -4,6 +4,7 @@ import SwiftUI
 struct FilesView: View {
     @ObservedObject var state: AppState
     @State private var fileToDelete: IPAFile?
+    @State private var fileToInstall: IPAFile?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -56,6 +57,7 @@ struct FilesView: View {
                                 onAirDrop: { state.shareViaAirDrop(file) },
                                 onShare: { state.shareViaSystemPicker(file) },
                                 onReveal: { state.revealInFinder(file) },
+                                onInstall: { fileToInstall = file },
                                 onDelete: { fileToDelete = file }
                             )
                         }
@@ -69,6 +71,9 @@ struct FilesView: View {
             }
         }
         .background(AppTheme.canvas)
+        .sheet(item: $fileToInstall) { file in
+            InstallDeviceSheet(state: state, fileURL: file.url, title: file.name)
+        }
         .alert("删除 IPA", isPresented: Binding(
             get: { fileToDelete != nil },
             set: { if !$0 { fileToDelete = nil } }
@@ -102,6 +107,7 @@ private struct FileRow: View {
     let onAirDrop: () -> Void
     let onShare: () -> Void
     let onReveal: () -> Void
+    let onInstall: () -> Void
     let onDelete: () -> Void
 
     var body: some View {
@@ -133,6 +139,12 @@ private struct FileRow: View {
                 .controlSize(.small)
             Button("分享", action: onShare)
                 .controlSize(.small)
+            Button {
+                onInstall()
+            } label: {
+                Label("安装到手机", systemImage: "iphone.and.arrow.forward")
+            }
+            .controlSize(.small)
             Button("Finder", action: onReveal)
                 .controlSize(.small)
             Button(role: .destructive, action: onDelete) {

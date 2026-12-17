@@ -4,6 +4,32 @@ import '../services/device_client.dart';
 import 'app_state.dart';
 
 extension AppStateDevices on AppState {
+  /// 通过 USB / Wi-Fi 安装 IPA。
+  Future<bool> installIpaToDevice({
+    required ConnectedDevice device,
+    required String filePath,
+  }) async {
+    if (!devices.toolsAvailable(enginePath)) {
+      errorMessage = '未找到设备工具，请重新构建应用。';
+      notifyListeners();
+      return false;
+    }
+    appendLog('开始安装到设备：${device.name} · ${device.udid}');
+    final result = await devices.installIpa(enginePath, device, filePath);
+    final output = result.stderr.trim().isEmpty
+        ? result.stdout.trim()
+        : result.stderr.trim();
+    if (result.exitCode == 0) {
+      appendLog('安装完成：${device.name}\n$output');
+      notifyListeners();
+      return true;
+    }
+    errorMessage = '安装失败：${output.isEmpty ? '退出码 ${result.exitCode}' : output}';
+    appendLog('安装失败：${device.name} · $output');
+    notifyListeners();
+    return false;
+  }
+
   /// 读取已保存的设备快照列表。
   Future<void> loadDeviceSnapshots() async {
     deviceSnapshots = await deviceStorage.loadAll();

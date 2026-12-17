@@ -3,6 +3,8 @@ import SwiftUI
 @MainActor
 struct DownloadsView: View {
     @ObservedObject var state: AppState
+    @State private var installURL: URL?
+    @State private var installTitle = ""
 
     var body: some View {
         VStack(spacing: 0) {
@@ -59,7 +61,14 @@ struct DownloadsView: View {
                 } else {
                     LazyVStack(spacing: 10) {
                         ForEach(state.downloadTasks) { task in
-                            DownloadTaskRow(task: task, state: state)
+                            DownloadTaskRow(
+                                task: task,
+                                state: state,
+                                onInstall: { url, title in
+                                    installURL = url
+                                    installTitle = title
+                                }
+                            )
                         }
                     }
                     .padding(.horizontal, AppTheme.padLarge)
@@ -68,6 +77,14 @@ struct DownloadsView: View {
             }
         }
         .background(AppTheme.canvas)
+        .sheet(isPresented: Binding(
+            get: { installURL != nil },
+            set: { if !$0 { installURL = nil } }
+        )) {
+            if let installURL {
+                InstallDeviceSheet(state: state, fileURL: installURL, title: installTitle)
+            }
+        }
     }
 }
 
@@ -75,6 +92,7 @@ struct DownloadsView: View {
 private struct DownloadTaskRow: View {
     let task: DownloadTask
     @ObservedObject var state: AppState
+    let onInstall: (URL, String) -> Void
 
     private var statusColor: Color {
         switch task.status {
@@ -125,6 +143,14 @@ private struct DownloadTaskRow: View {
                 if task.isActive {
                     Button("取消") { state.cancelDownload(id: task.id) }
                         .controlSize(.small)
+                }
+                if task.status == .completed, let url = task.outputURL {
+                    Button {
+                        onInstall(url, task.app.name)
+                    } label: {
+                        Label("安装到手机", systemImage: "iphone.and.arrow.forward")
+                    }
+                    .controlSize(.small)
                 }
                 if task.status == .failed || task.status == .cancelled {
                     Button("重试") { state.retryDownload(id: task.id) }

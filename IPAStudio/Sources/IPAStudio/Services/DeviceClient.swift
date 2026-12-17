@@ -101,6 +101,13 @@ enum DeviceClient {
         }
     }
 
+    /// 通过 USB / Wi-Fi 安装 IPA 到指定设备（AFC 暂存 + installation_proxy）。
+    /// 使用 App Store 正版 IPA 时无需重签；设备需登录下载该包的 Apple ID。
+    static func installIpa(at url: URL, to device: ConnectedDevice) async -> CommandResult? {
+        let args = networkArgs(device.wifi) + ["--udid", device.udid, "install", url.path]
+        return try? await run(installerTool, args, timeout: 600)
+    }
+
     private static func itemID(from metadata: Any?) -> String? {
         var dict: [String: Any]?
         if let data = metadata as? Data,

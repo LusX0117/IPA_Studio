@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../models/ipa_file.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'install_dialog.dart';
 import 'ui_kit.dart';
 
 class FilesPage extends StatelessWidget {
@@ -76,6 +77,11 @@ class FilesPage extends StatelessWidget {
                             onOpen: () => state.openFile(file),
                             onCopyPath: () => state.copyPath(file),
                             onReveal: () => state.revealInFileManager(file),
+                            onInstall: () => showInstallDialog(
+                              context,
+                              filePath: file.path,
+                              title: file.name,
+                            ),
                             onDelete: () => _confirmDelete(context, state, file),
                           );
                         },
@@ -173,6 +179,7 @@ class _FileCard extends StatelessWidget {
   final VoidCallback onOpen;
   final VoidCallback onCopyPath;
   final VoidCallback onReveal;
+  final VoidCallback onInstall;
   final VoidCallback onDelete;
 
   const _FileCard({
@@ -182,6 +189,7 @@ class _FileCard extends StatelessWidget {
     required this.onOpen,
     required this.onCopyPath,
     required this.onReveal,
+    required this.onInstall,
     required this.onDelete,
   });
 
@@ -276,6 +284,11 @@ class _FileCard extends StatelessWidget {
                 onPressed: onCopyPath,
               ),
             ],
+            IconButton(
+              tooltip: '安装到手机',
+              icon: const Icon(Icons.phonelink_install_rounded, size: 18),
+              onPressed: onInstall,
+            ),
             IconButton(
               tooltip: '在文件管理器显示',
               icon: const Icon(Icons.folder_open_outlined, size: 18),

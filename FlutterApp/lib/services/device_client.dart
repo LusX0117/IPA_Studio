@@ -125,6 +125,30 @@ class DeviceClient {
     return _parseApps(result.stdout);
   }
 
+  /// 通过 USB / Wi-Fi 安装 IPA 到指定设备（AFC 暂存 + installation_proxy）。
+  /// 使用 App Store 正版 IPA 时无需重签；设备需登录下载该包的 Apple ID。
+  Future<CommandResult> installIpa(
+    String? enginePath,
+    ConnectedDevice device,
+    String ipaPath,
+  ) async {
+    final args = <String>[
+      ..._networkArgs(device.wifi),
+      '--udid', device.udid,
+      'install', ipaPath,
+    ];
+    final result = await _run(
+      enginePath,
+      installerExe,
+      args,
+      timeout: const Duration(minutes: 10),
+    );
+    if (result == null) {
+      return const CommandResult(stdout: '', stderr: '无法启动安装工具', exitCode: -1);
+    }
+    return result;
+  }
+
   Future<CommandResult?> _run(
     String? enginePath,
     String tool,

@@ -5,6 +5,7 @@ import '../models/download_task.dart';
 import '../models/ipa_file.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'install_dialog.dart';
 import 'ui_kit.dart';
 
 /// 下载管理：并发下载、排队任务、失败重试与记录清理。
@@ -272,12 +273,22 @@ class _TaskCard extends StatelessWidget {
                     icon: const Icon(Icons.replay_rounded, size: 15),
                     label: const Text('重试'),
                   ),
-                if (task.status == DownloadStatus.completed && task.outputPath != null)
+                if (task.status == DownloadStatus.completed && task.outputPath != null) ...[
+                  TextButton.icon(
+                    onPressed: () => showInstallDialog(
+                      context,
+                      filePath: task.outputPath!,
+                      title: task.app.name,
+                    ),
+                    icon: const Icon(Icons.phonelink_install_rounded, size: 15),
+                    label: const Text('安装到手机'),
+                  ),
                   TextButton.icon(
                     onPressed: () => state.revealInFileManager(IpaFile(task.outputPath!)),
                     icon: const Icon(Icons.folder_open_outlined, size: 15),
                     label: const Text('定位文件'),
                   ),
+                ]
                 IconButton(
                   tooltip: '移除记录',
                   onPressed: () => state.removeDownload(task.id),
