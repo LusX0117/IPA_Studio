@@ -256,9 +256,10 @@ class DevicesPage extends StatelessWidget {
                 ),
         ),
         actions: [
-          TextButton(
+          TextButton.icon(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('取消'),
+            icon: const Icon(Icons.close_rounded, size: 16),
+            label: const Text('关闭'),
           ),
           FilledButton.icon(
             onPressed: state.selectedUpdateIds.isEmpty

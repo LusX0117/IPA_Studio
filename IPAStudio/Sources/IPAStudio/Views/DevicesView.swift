@@ -309,10 +309,12 @@ private struct UpdateCandidatesSheet: View {
                     }
                 }
                 .frame(minHeight: 220)
+            }
 
-                HStack {
-                    Spacer()
-                    Button("取消") { dismiss() }
+            HStack {
+                Spacer()
+                Button("关闭") { dismiss() }
+                if !state.updateCandidates.isEmpty {
                     Button {
                         state.downloadSelectedUpdates()
                         dismiss()
