@@ -1,8 +1,10 @@
 # IPA Studio
 
+**中文** ｜ [English](README_EN.md)
+
 本仓库是 [kda2495/IPA_Downloader](https://github.com/kda2495/IPA_Downloader) 的 fork（二次开发）。
 
-> 上游 README：[Русский](README.md) ｜ [English](README_EN.md)
+> 上游 README：[Русский](https://github.com/kda2495/IPA_Downloader/blob/main/README.md) ｜ [English](https://github.com/kda2495/IPA_Downloader/blob/main/README_EN.md)
 > 本页说明本仓库新增的桌面应用；PowerShell 脚本的完整文档请看上游 README。
 
 > **⚠️ 声明：本项目仅供娱乐与学习使用。**
