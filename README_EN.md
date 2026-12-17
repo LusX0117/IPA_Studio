@@ -2,8 +2,6 @@
 
 [中文](README.md) ｜ **English**
 
-Turning "recovering an app you bought on the App Store but that has since been removed" into a desktop application people can actually use.
-
 IPA Studio is a cross-platform desktop client for searching the App Store, downloading the IPAs you have purchased (including historical versions that were delisted), managing multiple accounts and storefronts, and installing an IPA onto an iPhone over a USB cable. The engine layer is built on the open-source [ipatool-cpp](https://github.com/Sorvigolova/ipatool) and [libimobiledevice](https://github.com/libimobiledevice/libimobiledevice) projects; everything above it — the user interface and the download scheduling system — is written from scratch.
 
 > This repository is a fork (secondary development) of [kda2495/IPA_Downloader](https://github.com/kda2495/IPA_Downloader). Upstream is a PowerShell command-line script; this fork adds a graphical interface, concurrent downloads, wired installation and device update checking on top of it.
