@@ -83,6 +83,16 @@ struct SettingsView: View {
                 Text("超出上限的任务会自动排队。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
+
+                Toggle("下载完成后自动安装到手机", isOn: Binding(
+                    get: { state.settings.autoInstallOnComplete },
+                    set: { state.setAutoInstallOnComplete($0) }
+                ))
+                .toggleStyle(.switch)
+                .controlSize(.small)
+                Text("检测到已连接设备时自动安装，优先使用 USB 设备。")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
             }
 
             Divider().overlay(AppTheme.hairline)

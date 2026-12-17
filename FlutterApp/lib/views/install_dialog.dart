@@ -36,6 +36,15 @@ Future<void> showInstallDialog(
               '请使用原装数据线连接 iPhone 并点「信任此电脑」。App Store 正版 IPA 无需重签；设备需登录下载该包的 Apple ID。',
               style: TextStyle(fontSize: 11),
             ),
+            if (state.installStatus.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Text(state.installStatus, style: const TextStyle(fontSize: 11)),
+              if (state.isInstalling)
+                LinearProgressIndicator(
+                  value: state.installPercent / 100,
+                  minHeight: 5,
+                ),
+            ],
             const SizedBox(height: 14),
             if (state.connectedDevices.isEmpty)
               const Padding(

@@ -106,6 +106,50 @@ class DownloadsPage extends StatelessWidget {
             ),
           ),
         ),
+        if (state.isInstalling || state.installStatus.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 14),
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.phonelink_rounded,
+                          size: 16,
+                          color: AppPalette.brandStart,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            state.installStatus.isEmpty
+                                ? '正在安装…'
+                                : state.installStatus,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        if (state.isInstalling)
+                          Text('${state.installPercent}%',
+                              style: const TextStyle(fontSize: 11)),
+                      ],
+                    ),
+                    if (state.isInstalling) ...[
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        value: state.installPercent / 100,
+                        minHeight: 5,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ),
         Expanded(
           child: tasks.isEmpty
               ? Padding(

@@ -67,6 +67,15 @@ struct ContentView: View {
         .sheet(isPresented: $state.twoFactorRequired) { TwoFactorView(state: state) }
         .sheet(item: $state.versionApps) { app in VersionSheet(app: app, state: state) }
         .sheet(item: $state.completedFile) { file in DownloadCompleteSheet(file: file, state: state) }
+        .sheet(isPresented: Binding(
+            get: { state.retryAccountTaskID != nil },
+            set: { if !$0 {
+                state.retryAccountTaskID = nil
+                state.retryAccountReason = ""
+            } }
+        )) {
+            RetryAccountSheet(state: state)
+        }
         .alert("提示", isPresented: Binding(
             get: { state.errorMessage != nil },
             set: { if !$0 { state.errorMessage = nil } }

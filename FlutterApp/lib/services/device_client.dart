@@ -130,19 +130,24 @@ class DeviceClient {
   Future<CommandResult> installIpa(
     String? enginePath,
     ConnectedDevice device,
-    String ipaPath,
-  ) async {
+    String ipaPath, {
+    void Function(String message)? onLog,
+    void Function(int percent)? onProgress,
+  }) async {
     final args = <String>[
       ..._networkArgs(device.wifi),
       '--udid', device.udid,
       'install', ipaPath,
     ];
+    final parser = _InstallProgressParser(onLog: onLog, onProgress: onProgress);
     final result = await _run(
       enginePath,
       installerExe,
       args,
       timeout: const Duration(minutes: 10),
+      onStderrChunk: parser.feed,
     );
+    parser.finish();
     if (result == null) {
       return const CommandResult(stdout: '', stderr: '无法启动安装工具', exitCode: -1);
     }
@@ -154,12 +159,14 @@ class DeviceClient {
     String tool,
     List<String> args, {
     Duration? timeout,
+    void Function(String chunk)? onStderrChunk,
   }) async {
     try {
       return await _runner.run(
         executable: _tool(enginePath, tool),
         arguments: args,
         timeout: timeout,
+        onStderrChunk: onStderrChunk,
       );
     } catch (_) {
       return null;
@@ -352,4 +359,60 @@ class _ValueParse {
   final int next;
 
   const _ValueParse(this.value, this.next);
+}
+
+/// ideviceinstaller 会把安装阶段写到 stderr，例如：
+/// `Install: GeneratingApplicationMap (90%)` / `Install: InstallComplete (100%)`。
+/// 这里逐块解析百分比，同时把最近一条有意义的状态回调给界面。
+class _InstallProgressParser {
+  final void Function(String message)? onLog;
+  final void Function(int percent)? onProgress;
+  String _buffer = '';
+  int _lastPercent = -1;
+  String _lastMessage = '';
+
+  _InstallProgressParser({this.onLog, this.onProgress});
+
+  void feed(String chunk) {
+    _buffer += chunk;
+    final lines = _buffer.split(RegExp(r'\r?\n'));
+    if (lines.length > 1) {
+      _buffer = lines.removeLast();
+      for (final raw in lines) {
+        final line = raw.trim();
+        if (line.isEmpty) continue;
+        if (line != _lastMessage) {
+          _lastMessage = line;
+          onLog?.call(line);
+        }
+        final match = RegExp(r'(\d{1,3})\s*%').firstMatch(line);
+        if (match != null) {
+          final value = int.tryParse(match.group(1) ?? '') ?? 0;
+          final clamped = value.clamp(0, 100);
+          if (clamped != _lastPercent) {
+            _lastPercent = clamped;
+            onProgress?.call(clamped);
+          }
+        }
+      }
+    }
+  }
+
+  void finish() {
+    final line = _buffer.trim();
+    if (line.isEmpty) return;
+    if (line != _lastMessage) {
+      _lastMessage = line;
+      onLog?.call(line);
+    }
+    final match = RegExp(r'(\d{1,3})\s*%').firstMatch(line);
+    if (match != null) {
+      final value = int.tryParse(match.group(1) ?? '') ?? 0;
+      final clamped = value.clamp(0, 100);
+      if (clamped != _lastPercent) {
+        _lastPercent = clamped;
+        onProgress?.call(clamped);
+      }
+    }
+  }
 }

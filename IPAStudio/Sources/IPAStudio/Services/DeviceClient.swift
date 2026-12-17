@@ -103,9 +103,26 @@ enum DeviceClient {
 
     /// 通过 USB / Wi-Fi 安装 IPA 到指定设备（AFC 暂存 + installation_proxy）。
     /// 使用 App Store 正版 IPA 时无需重签；设备需登录下载该包的 Apple ID。
-    static func installIpa(at url: URL, to device: ConnectedDevice) async -> CommandResult? {
+    static func installIpa(
+        at url: URL,
+        to device: ConnectedDevice,
+        onLog: (@Sendable (String) -> Void)? = nil,
+        onProgress: (@Sendable (Int) -> Void)? = nil
+    ) async -> CommandResult? {
         let args = networkArgs(device.wifi) + ["--udid", device.udid, "install", url.path]
-        return try? await run(installerTool, args, timeout: 600)
+        return try? await run(installerTool, args, timeout: 600, onStderrChunk: { chunk in
+            for line in chunk.split(whereSeparator: { $0.isNewline }) {
+                let text = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !text.isEmpty else { continue }
+                onLog?(text)
+                if let match = text.range(of: #"(\d{1,3})\s*%"#, options: .regularExpression) {
+                    let digits = text[match].filter { $0.isNumber }
+                    if let value = Int(digits) {
+                        onProgress?(min(100, max(0, value)))
+                    }
+                }
+            }
+        })
     }
 
     private static func itemID(from metadata: Any?) -> String? {
@@ -126,11 +143,21 @@ enum DeviceClient {
         return raw.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil ? raw : nil
     }
 
-    private static func run(_ tool: String, _ arguments: [String], timeout: TimeInterval) async throws -> CommandResult {
+    private static func run(
+        _ tool: String,
+        _ arguments: [String],
+        timeout: TimeInterval,
+        onStderrChunk: (@Sendable (String) -> Void)? = nil
+    ) async throws -> CommandResult {
         guard let executable = toolURL(tool) else {
             throw ProcessRunnerError.missingExecutable(tool)
         }
-        return try await ProcessRunner().run(arguments, executable: executable, timeout: timeout)
+        return try await ProcessRunner().run(
+            arguments,
+            executable: executable,
+            timeout: timeout,
+            onStderrChunk: onStderrChunk
+        )
     }
 
     private static func networkArgs(_ wifi: Bool) -> [String] { wifi ? ["-n"] : [] }

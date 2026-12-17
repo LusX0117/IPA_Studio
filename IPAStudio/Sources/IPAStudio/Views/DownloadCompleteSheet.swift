@@ -51,6 +51,25 @@ struct DownloadCompleteSheet: View {
             .padding(14)
             .appCard(radius: AppTheme.radiusSmall)
 
+            if !state.installStatus.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "iphone.and.arrow.forward")
+                            .foregroundStyle(AppTheme.brandStart)
+                        Text(state.installStatus)
+                            .font(.caption)
+                        Spacer()
+                    }
+                    if state.isInstalling {
+                        ProgressView(value: Double(state.installPercent) / 100)
+                            .tint(AppTheme.brandStart)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(12)
+                .appCard(radius: AppTheme.radiusSmall)
+            }
+
             Divider().overlay(AppTheme.hairline)
 
             HStack(spacing: 10) {

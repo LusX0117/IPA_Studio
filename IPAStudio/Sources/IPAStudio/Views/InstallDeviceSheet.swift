@@ -24,6 +24,18 @@ struct InstallDeviceSheet: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
 
+            if !state.installStatus.isEmpty {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(state.installStatus)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                    if state.isInstalling {
+                        ProgressView(value: Double(state.installPercent) / 100)
+                            .tint(AppTheme.brandStart)
+                    }
+                }
+            }
+
             if state.connectedDevices.isEmpty {
                 EmptyStateView(
                     systemImage: "iphone.slash",

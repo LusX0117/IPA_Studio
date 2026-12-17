@@ -7,6 +7,8 @@ struct AppSettings: Codable, Equatable {
     var includeAccount: Bool
     /// 同时进行的下载任务数（1-5），其余任务排队。
     var maxConcurrentDownloads: Int
+    /// 下载完成后自动安装到已连接的手机（优先 USB）。
+    var autoInstallOnComplete: Bool
 
     static let `default` = AppSettings(
         outputDirectory: FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
@@ -15,23 +17,26 @@ struct AppSettings: Codable, Equatable {
         includeAppID: false,
         includeMinIOS: true,
         includeAccount: true,
-        maxConcurrentDownloads: 3
+        maxConcurrentDownloads: 3,
+        autoInstallOnComplete: true
     )
 
     init(outputDirectory: String,
          includeAppID: Bool = false,
          includeMinIOS: Bool = true,
          includeAccount: Bool = true,
-         maxConcurrentDownloads: Int = 3) {
+         maxConcurrentDownloads: Int = 3,
+         autoInstallOnComplete: Bool = true) {
         self.outputDirectory = outputDirectory
         self.includeAppID = includeAppID
         self.includeMinIOS = includeMinIOS
         self.includeAccount = includeAccount
         self.maxConcurrentDownloads = min(5, max(1, maxConcurrentDownloads))
+        self.autoInstallOnComplete = autoInstallOnComplete
     }
 
     enum CodingKeys: String, CodingKey {
-        case outputDirectory, includeAppID, includeMinIOS, includeAccount, maxConcurrentDownloads
+        case outputDirectory, includeAppID, includeMinIOS, includeAccount, maxConcurrentDownloads, autoInstallOnComplete
     }
 
     init(from decoder: Decoder) throws {
@@ -41,6 +46,7 @@ struct AppSettings: Codable, Equatable {
         includeMinIOS = try container.decodeIfPresent(Bool.self, forKey: .includeMinIOS) ?? true
         includeAccount = try container.decodeIfPresent(Bool.self, forKey: .includeAccount) ?? true
         maxConcurrentDownloads = try container.decodeIfPresent(Int.self, forKey: .maxConcurrentDownloads) ?? 3
+        autoInstallOnComplete = try container.decodeIfPresent(Bool.self, forKey: .autoInstallOnComplete) ?? true
     }
 
     private static let storageKey = "ipa.settings"

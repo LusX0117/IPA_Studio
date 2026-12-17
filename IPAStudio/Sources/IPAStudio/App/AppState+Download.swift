@@ -79,6 +79,12 @@ extension AppState {
         downloadTasks.removeAll { $0.isFinished }
     }
 
+    func setAutoInstallOnComplete(_ value: Bool) {
+        guard settings.autoInstallOnComplete != value else { return }
+        settings.autoInstallOnComplete = value
+        saveSettings()
+    }
+
     func setMaxConcurrentDownloads(_ value: Int) {
         let clamped = min(5, max(1, value))
         guard settings.maxConcurrentDownloads != clamped else { return }
@@ -118,6 +124,27 @@ extension AppState {
         }
         errorMessage = "下载失败：\(message)"
         appendLog("下载失败：\(message)")
+        let lower = message.lowercased()
+        if lower.contains("purchas") || lower.contains("not bought") ||
+           lower.contains("not available") || lower.contains("unauthor") ||
+           lower.contains("forbidden") || lower.contains("403") ||
+           message.contains("未购买") || message.contains("无法下载") ||
+           message.contains("地区") {
+            retryAccountTaskID = id
+            retryAccountReason = message
+        }
+    }
+
+    /// 下载失败后改用另一个账号重新入队。
+    func retryDownloadWithAccount(taskID: UUID, accountID: String) {
+        guard let task = downloadTasks.first(where: { $0.id == taskID }) else { return }
+        let replacement = DownloadTask(app: task.app, version: task.version, accountID: accountID)
+        downloadTasks.removeAll { $0.id == taskID }
+        downloadTasks.append(replacement)
+        appendLog("改用账号 \(accountID) 重新下载：\(task.app.name)")
+        retryAccountTaskID = nil
+        retryAccountReason = ""
+        processQueue()
     }
 
     // MARK: - 单个任务执行
@@ -230,6 +257,9 @@ extension AppState {
         appendLog("已保存：\(file.name)")
         refreshLocalFiles()
         completedFile = file
+        Task { @MainActor in
+            await self.autoInstallAfterDownload(at: finalURL, appName: app.name)
+        }
     }
 
     /// 读取 IPA 元数据并按设置重命名，失败时记录错误并返回 nil。

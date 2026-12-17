@@ -95,19 +95,58 @@ extension AppState {
             errorMessage = "未找到设备工具，请重新构建应用。"
             return false
         }
+        if isInstalling {
+            appendLog("已有安装任务进行中，跳过：\(device.name)")
+            return false
+        }
+        isInstalling = true
+        installDeviceName = device.name
+        installPercent = 0
+        installStatus = "正在安装到 \(device.name)…"
         appendLog("开始安装到设备：\(device.name) · \(device.udid)")
-        let result = await DeviceClient.installIpa(at: url, to: device)
+        let result = await DeviceClient.installIpa(
+            at: url,
+            to: device,
+            onLog: { [weak self] text in
+                Task { @MainActor in
+                    self?.installStatus = "\(text) · \(device.name)"
+                }
+            },
+            onProgress: { [weak self] percent in
+                Task { @MainActor in
+                    self?.installPercent = percent
+                }
+            }
+        )
         let output = result?.stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             ? result?.stderr.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             : result?.stdout.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        isInstalling = false
         guard let result, result.exitCode == 0 else {
             let message = output.isEmpty ? "安装失败" : output
+            installPercent = 0
+            installStatus = "安装失败 · \(device.name)"
             errorMessage = "安装失败：\(message)"
             appendLog("安装失败：\(device.name) · \(message)")
             return false
         }
+        installPercent = 100
+        installStatus = "已安装到 \(device.name)"
         appendLog("安装完成：\(device.name)\n\(output)")
         return true
+    }
+
+    /// 下载完成后若检测到已连接设备，自动安装到第一台（优先 USB）。
+    func autoInstallAfterDownload(at url: URL, appName: String) async {
+        guard settings.autoInstallOnComplete, !isInstalling else { return }
+        guard DeviceClient.toolsAvailable() else { return }
+        await scanDevices()
+        guard let device = connectedDevices.first(where: { !$0.wifi }) ?? connectedDevices.first else {
+            appendLog("未发现已连接设备，跳过自动安装：\(appName)")
+            return
+        }
+        appendLog("下载完成，自动安装到 \(device.name)：\(appName)")
+        _ = await installIpa(at: url, to: device)
     }
 
     // MARK: - 更新检查

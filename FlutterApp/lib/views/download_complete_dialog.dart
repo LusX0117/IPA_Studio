@@ -67,6 +67,41 @@ class DownloadCompleteDialog extends StatelessWidget {
                 ],
               ),
             ),
+            if (state.installStatus.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppPalette.brandStart.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(AppRadii.md),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.phonelink_rounded,
+                            size: 15, color: AppPalette.brandStart),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            state.installStatus,
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (state.isInstalling) ...[
+                      const SizedBox(height: 8),
+                      LinearProgressIndicator(
+                        value: state.installPercent / 100,
+                        minHeight: 5,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 12),
             Wrap(
               spacing: 6,

@@ -14,20 +14,65 @@ extension AppStateDevices on AppState {
       notifyListeners();
       return false;
     }
+    if (isInstalling) {
+      appendLog('已有安装任务进行中，跳过：${device.name}');
+      return false;
+    }
+    isInstalling = true;
+    installDeviceName = device.name;
+    installPercent = 0;
+    installStatus = '正在安装到 ${device.name}…';
     appendLog('开始安装到设备：${device.name} · ${device.udid}');
-    final result = await devices.installIpa(enginePath, device, filePath);
+    notifyListeners();
+
+    final result = await devices.installIpa(
+      enginePath,
+      device,
+      filePath,
+      onLog: (message) {
+        installStatus = '$message · ${device.name}';
+        notifyListeners();
+      },
+      onProgress: (percent) {
+        installPercent = percent;
+        notifyListeners();
+      },
+    );
     final output = result.stderr.trim().isEmpty
         ? result.stdout.trim()
         : result.stderr.trim();
+    isInstalling = false;
     if (result.exitCode == 0) {
+      installPercent = 100;
+      installStatus = '已安装到 ${device.name}';
       appendLog('安装完成：${device.name}\n$output');
       notifyListeners();
       return true;
     }
+    installPercent = 0;
+    installStatus = '安装失败 · ${device.name}';
     errorMessage = '安装失败：${output.isEmpty ? '退出码 ${result.exitCode}' : output}';
     appendLog('安装失败：${device.name} · $output');
     notifyListeners();
     return false;
+  }
+
+  /// 下载完成后若检测到已连接设备，自动安装到第一台（优先 USB）。
+  Future<void> autoInstallAfterDownload(String filePath, String appName) async {
+    if (!settings.autoInstallOnComplete) return;
+    if (isInstalling) return;
+    if (!devices.toolsAvailable(enginePath)) return;
+    await scanDevices();
+    if (connectedDevices.isEmpty) {
+      appendLog('未发现已连接设备，跳过自动安装：$appName');
+      return;
+    }
+    final device = connectedDevices.firstWhere(
+      (item) => !item.wifi,
+      orElse: () => connectedDevices.first,
+    );
+    appendLog('下载完成，自动安装到 ${device.name}：$appName');
+    await installIpaToDevice(device: device, filePath: filePath);
   }
 
   /// 读取已保存的设备快照列表。

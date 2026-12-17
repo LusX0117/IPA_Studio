@@ -22,6 +22,7 @@ class _MainShellState extends State<MainShell> {
   int _index = 0;
   String? _lastError;
   bool _twoFactorShown = false;
+  bool _retryAccountShown = false;
 
   static const _navItems = [
     (icon: Icons.search_rounded, label: '搜索与下载'),
@@ -46,6 +47,7 @@ class _MainShellState extends State<MainShell> {
 
     _handleError(state.errorMessage);
     _handleTwoFactor(state.twoFactorRequired);
+    _handleRetryAccount(state);
 
     final page = switch (_index) {
       1 => const DownloadsPage(),
@@ -203,6 +205,75 @@ class _MainShellState extends State<MainShell> {
           ),
         );
       context.read<AppState>().clearError();
+    });
+  }
+
+  void _handleRetryAccount(AppState state) {
+    final taskId = state.retryAccountTaskId;
+    if (taskId == null || _retryAccountShown || state.accounts.isEmpty) return;
+    _retryAccountShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('切换下载账号'),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  '当前账号无法下载该应用（未购买、地区不可用或授权失败）。可以选择另一个账号重试。',
+                  style: TextStyle(fontSize: 12),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  state.retryAccountReason,
+                  style: const TextStyle(fontSize: 11),
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 14),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxHeight: 280),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: [
+                        for (final account in state.accounts)
+                          Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.account_circle_outlined),
+                              title: Text(account.displayName),
+                              subtitle: Text(
+                                '区服 ${account.storefront?.toUpperCase() ?? '未知'}',
+                              ),
+                              onTap: () {
+                                state.retryDownloadWithAccount(taskId, account.id);
+                                Navigator.of(context).pop();
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('取消'),
+            ),
+          ],
+        ),
+      ).whenComplete(() {
+        _retryAccountShown = false;
+        state.retryAccountTaskId = null;
+        state.retryAccountReason = '';
+      });
     });
   }
 

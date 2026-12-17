@@ -50,6 +50,28 @@ struct DownloadsView: View {
             }
             .padding(AppTheme.padLarge)
 
+            if state.isInstalling || !state.installStatus.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Image(systemName: "iphone")
+                            .foregroundStyle(AppTheme.brandStart)
+                        Text(state.installStatus.isEmpty ? "正在安装…" : state.installStatus)
+                            .font(.caption)
+                            .lineLimit(1)
+                        if state.isInstalling {
+                            Text("\(state.installPercent)%")
+                                .font(.caption2)
+                        }
+                        Spacer()
+                    }
+                    if state.isInstalling {
+                        ProgressView(value: Double(state.installPercent) / 100)
+                            .tint(AppTheme.brandStart)
+                    }
+                }
+                .padding(.horizontal, AppTheme.padLarge)
+            }
+
             ScrollView {
                 if state.downloadTasks.isEmpty {
                     EmptyStateView(

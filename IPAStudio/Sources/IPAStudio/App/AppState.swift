@@ -62,6 +62,15 @@ final class AppState: ObservableObject {
     @Published var selectedUpdateIDs: Set<String> = []
     @Published var updateCheckProgress = ""
 
+    // 有线安装状态
+    @Published var isInstalling = false
+    @Published var installStatus = ""
+    @Published var installDeviceName: String?
+    @Published var installPercent = 0
+    /// 下载失败后可用另一账号重试的任务。
+    @Published var retryAccountTaskID: UUID?
+    @Published var retryAccountReason = ""
+
     @Published var settings = AppSettings.load()
     @Published var errorMessage: String?
 

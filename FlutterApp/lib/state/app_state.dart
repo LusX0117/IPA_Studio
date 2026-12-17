@@ -115,6 +115,15 @@ class AppState extends ChangeNotifier {
   Set<String> selectedUpdateIds = <String>{};
   String updateCheckProgress = '';
 
+  // 有线安装状态
+  bool isInstalling = false;
+  String installStatus = '';
+  String? installDeviceName;
+  int installPercent = 0;
+  /// 下载失败时可用于切换下载账号重试的任务。
+  String? retryAccountTaskId;
+  String retryAccountReason = '';
+
   AppSettings settings;
   String? errorMessage;
   String? enginePath;
@@ -783,6 +792,23 @@ class AppState extends ChangeNotifier {
     _processQueue();
   }
 
+  /// 下载失败后改用另一个账号重新入队。
+  void retryDownloadWithAccount(String taskId, String accountId) {
+    final index = downloadTasks.indexWhere((task) => task.id == taskId);
+    if (index < 0) return;
+    final old = downloadTasks[index];
+    downloadTasks[index] = DownloadTask(
+      app: old.app,
+      version: old.version,
+      accountId: accountId,
+    );
+    appendLog('改用账号 $accountId 重新下载：${old.app.name}');
+    retryAccountTaskId = null;
+    retryAccountReason = '';
+    notifyListeners();
+    _processQueue();
+  }
+
   /// 从列表移除任务；正在下载的任务会先被取消。
   void removeDownload(String id) {
     for (final task in downloadTasks) {
@@ -811,6 +837,13 @@ class AppState extends ChangeNotifier {
     _processQueue();
   }
 
+  Future<void> setAutoInstallOnComplete(bool value) async {
+    if (settings.autoInstallOnComplete == value) return;
+    settings = settings.copyWith(autoInstallOnComplete: value);
+    await _saveSettings();
+    notifyListeners();
+  }
+
   /// 调度器：只要运行中的任务少于上限，就继续从队列取任务启动。
   void _processQueue() {
     while (_runningTaskIds.length < settings.maxConcurrentDownloads) {
@@ -834,6 +867,20 @@ class AppState extends ChangeNotifier {
     task.finishedAt = DateTime.now();
     errorMessage = '下载失败：$message';
     appendLog('下载失败：$message');
+    final lower = message.toLowerCase();
+    if (lower.contains('purchas') ||
+        lower.contains('not bought') ||
+        lower.contains('not available') ||
+        lower.contains('unauthor') ||
+        lower.contains('forbidden') ||
+        lower.contains('403') ||
+        message.contains('未购买') ||
+        message.contains('无法下载') ||
+        message.contains('地区')) {
+      retryAccountTaskId = task.id;
+      retryAccountReason = message;
+    }
+    notifyListeners();
   }
 
   Future<void> _runTask(DownloadTask task) async {
@@ -951,6 +998,7 @@ class AppState extends ChangeNotifier {
       refreshLocalFiles(notify: false);
       completedFile = file;
       notifyListeners();
+      unawaited(autoInstallAfterDownload(finalPath, task.app.name));
     } catch (error) {
       _failTask(task, '$error');
     } finally {

@@ -118,6 +118,12 @@ class SettingsPage extends StatelessWidget {
                 }
               },
             ),
+            const SizedBox(height: 12),
+            _SettingSwitch(
+              title: '下载完成后自动安装到手机',
+              value: settings.autoInstallOnComplete,
+              onChanged: (value) => state.setAutoInstallOnComplete(value),
+            ),
           ],
         ),
         const SizedBox(height: 16),

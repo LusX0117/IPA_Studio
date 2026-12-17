@@ -21,7 +21,8 @@
 
 ## 功能
 
-- **有线安装**：下载管理页和本地 IPA 页都可「安装到手机」，自动扫描已连接设备，通过 `ideviceinstaller` 经 USB / Wi-Fi 安装 IPA；App Store 正版 IPA 无需重签，设备需登录下载该包的 Apple ID
+- **有线安装**：下载管理页和本地 IPA 页都可「安装到手机」，自动扫描已连接设备，通过 `ideviceinstaller` 经 USB / Wi-Fi 安装 IPA；安装过程显示设备名称、阶段与百分比进度；下载完成后可自动安装到已连接手机（优先 USB，可在设置关闭），App Store 正版 IPA 无需重签，设备需登录下载该包的 Apple ID
+- **下载失败换账号**：遇到未购买、地区不可用或授权失败时，会弹出账号选择，可改用其他已保存账号重新下载
 - **设备与更新检查**：连接 iPhone 后自动读取已安装应用及版本号，按设备 UDID 分别保存快照；点「检查更新」按账号区服逐个比对 App Store 最新版本，发现更新后列出清单，勾选后以命中账号下载
 - **多账号管理**：可添加多个 Apple ID，一键切换；每个账号的登录状态独立存放，切换账号即切换 App Store 区服（参考 Asspp 的多区服思路，通过为每个账号分配独立 HOME 目录实现）
 - Apple 账号登录；只有在账号需要双重认证时才弹出验证码输入框
@@ -68,7 +69,7 @@ Files/AppsList.txt             本地应用清单
 需要 Flutter SDK（Dart 3.4+）与 Windows 10+。构建脚本会从 `MainApp/windows_amd64/` 复制 ipatool 与依赖库到 `FlutterApp/assets/engine/windows/`，并在原生目录缺失时执行 `flutter create --platforms=windows` 生成 Runner 工程。
 
 ```powershell
-$env:VERSION = "5.5.1"
+$env:VERSION = "5.6.0"
 .\FlutterApp\scripts\build_windows.ps1
 ```
 
@@ -80,8 +81,8 @@ $env:VERSION = "5.5.1"
 
 ```bash
 SWIFT_BUILD_FLAGS=--disable-sandbox ./IPAStudio/build_app.sh
-./IPAStudio/make_dmg.sh 5.5.1
-mv IPA-Studio-5.5.1.dmg IPA-Studio-Native-5.5.1.dmg
+./IPAStudio/make_dmg.sh 5.6.0
+mv IPA-Studio-5.6.0.dmg IPA-Studio-Native-5.6.0.dmg
 ```
 
 调试时若想使用仓库外的引擎，可设置环境变量 `IPATOOL_PATH`。
@@ -93,13 +94,13 @@ mv IPA-Studio-5.5.1.dmg IPA-Studio-Native-5.5.1.dmg
 **发布方式一：推送标签（推荐）**
 
 ```bash
-git tag v5.5.1
-git push origin v5.5.1
+git tag v5.6.0
+git push origin v5.6.0
 ```
 
-标签支持 `v5.5.1` 或 `5.5.1` 两种写法。推送后自动触发，Release 中包含：
+标签支持 `v5.6.0` 或 `5.6.0` 两种写法。推送后自动触发，Release 中包含：
 
-- `IPA-Studio-Native-5.5.1.dmg`（SwiftUI 原生版，macOS）
+- `IPA-Studio-Native-5.6.0.dmg`（SwiftUI 原生版，macOS）
 - `IPA-Studio-Windows-x64.zip`（Flutter 版，Windows）
 
 **发布方式二：手动触发**
