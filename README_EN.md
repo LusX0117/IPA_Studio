@@ -12,7 +12,7 @@ IPA Studio is a cross-platform desktop client for searching the App Store, downl
 
 > **⚠️ Disclaimer: this project is for entertainment and learning purposes only.**
 >
-> - The code is **entirely AI-generated**, primarily using **MiniMax M3** (MiniMax-M3.1-Flash), **Hy4Flash** and **Space Bunny**, with the current implementation and maintenance led by **MiniMax M3**; none of the code has undergone systematic human code review.
+> - The code is **entirely AI-generated**, primarily using **MiniMax M3.1-Flash** and **MiniMax M4**, with the current implementation and maintenance led by **MiniMax M3.1-Flash**; none of the code has undergone systematic human code review.
 > - The project provides no guarantee of usability, stability or security. Do not use it in commercial or production environments.
 > - Use it at your own risk; downloading and distributing apps must comply with Apple's Terms of Service and local laws.
 > - Only operate with Apple accounts you own or are authorized to access. Do not use someone else's account or purchase receipts.
@@ -197,8 +197,8 @@ See the upstream README for the original usage.
 
 - This is **an entertainment project**. Its only purpose is to explore how far "let an AI write a cross-platform desktop application from scratch" can go.
 - The Flutter edition, the SwiftUI native edition, the UI design, the build scripts and the GitHub Actions workflow in this repository are **all AI-generated**.
-- Main models used: **MiniMax M3** (MiniMax-M3.1-Flash), **Hy4Flash**, **Space Bunny**.
-- Feature implementation, bug fixes and releases in the current version are led by **MiniMax M3** (MiniMax-M3.1-Flash); the architecture and visual design of earlier versions were built with **Hy4Flash** and **Space Bunny**.
+- Main models used: **MiniMax M3.1-Flash**, **MiniMax M4**.
+- Feature implementation, bug fixes and releases in the current version are led by **MiniMax M3.1-Flash**; the architecture and visual design of earlier versions were built with **MiniMax M4**.
 - Without line-by-line human review, code style, error handling and edge cases may contain obvious defects. Issues are welcome, but fixes are not guaranteed.
 - This project is not meant to serve as an engineering reference, and serious secondary development on top of it is not recommended.
 
