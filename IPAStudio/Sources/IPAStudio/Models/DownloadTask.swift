@@ -9,6 +9,15 @@ struct DownloadTask: Identifiable, Equatable {
         case cancelled
     }
 
+    /// 安装阶段与下载阶段分开，便于分别显示。
+    enum InstallStatus: String {
+        case none
+        case pending
+        case installing
+        case completed
+        case failed
+    }
+
     let id: UUID
     let app: StoreApp
     let version: VersionOption?
@@ -24,6 +33,25 @@ struct DownloadTask: Identifiable, Equatable {
     var outputURL: URL?
     var createdAt = Date()
     var finishedAt: Date?
+
+    // 安装阶段（与下载阶段独立）
+    var installStatus: InstallStatus = .none
+    var installDeviceName: String?
+    var installDeviceUDID: String?
+    var installDeviceModel: String?
+    var installDeviceWifi = false
+    var installError: String?
+    var installedAt: Date?
+
+    var installStatusText: String {
+        switch installStatus {
+        case .none: return ""
+        case .pending: return "等待安装"
+        case .installing: return "正在安装"
+        case .completed: return "安装完成"
+        case .failed: return "安装失败"
+        }
+    }
 
     init(app: StoreApp, version: VersionOption?, accountID: String? = nil) {
         self.id = UUID()

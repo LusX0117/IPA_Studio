@@ -115,11 +115,13 @@ class AppState extends ChangeNotifier {
   Set<String> selectedUpdateIds = <String>{};
   String updateCheckProgress = '';
 
-  // 有线安装状态
+  // 有线安装状态（安装串行执行，状态同时记录在各自任务上）
   bool isInstalling = false;
   String installStatus = '';
   String? installDeviceName;
   int installPercent = 0;
+  String? activeInstallTaskId;
+  bool installQueueRunning = false;
   /// 下载失败时可用于切换下载账号重试的任务。
   String? retryAccountTaskId;
   String retryAccountReason = '';
@@ -824,7 +826,8 @@ class AppState extends ChangeNotifier {
   }
 
   void clearFinishedDownloads() {
-    downloadTasks.removeWhere((task) => task.isFinished);
+    downloadTasks.removeWhere((task) =>
+        task.isFinished && task.installStatus == InstallStatus.none);
     notifyListeners();
   }
 
@@ -996,9 +999,8 @@ class AppState extends ChangeNotifier {
       task.finishedAt = DateTime.now();
       appendLog('已保存：${file.name}');
       refreshLocalFiles(notify: false);
-      completedFile = file;
       notifyListeners();
-      unawaited(autoInstallAfterDownload(finalPath, task.app.name));
+      unawaited(autoInstallAfterDownload(task));
     } catch (error) {
       _failTask(task, '$error');
     } finally {

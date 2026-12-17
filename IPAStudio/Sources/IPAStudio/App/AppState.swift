@@ -67,6 +67,8 @@ final class AppState: ObservableObject {
     @Published var installStatus = ""
     @Published var installDeviceName: String?
     @Published var installPercent = 0
+    @Published var activeInstallTaskID: UUID?
+    var installQueueRunning = false
     /// 下载失败后可用另一账号重试的任务。
     @Published var retryAccountTaskID: UUID?
     @Published var retryAccountReason = ""

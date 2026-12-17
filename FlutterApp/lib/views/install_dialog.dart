@@ -38,12 +38,23 @@ Future<void> showInstallDialog(
             ),
             if (state.installStatus.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Text(state.installStatus, style: const TextStyle(fontSize: 11)),
-              if (state.isInstalling)
-                LinearProgressIndicator(
-                  value: state.installPercent / 100,
-                  minHeight: 5,
-                ),
+              Row(
+                children: [
+                  if (state.isInstalling)
+                    const SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  if (state.isInstalling) const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      state.installStatus,
+                      style: const TextStyle(fontSize: 11),
+                    ),
+                  ),
+                ],
+              ),
             ],
             const SizedBox(height: 14),
             if (state.connectedDevices.isEmpty)
@@ -66,25 +77,17 @@ Future<void> showInstallDialog(
                                   : Icons.usb_rounded,
                               size: 18,
                             ),
-                            title: Text(device.name),
+                            title: Text(device.displayName),
                             subtitle: Text(
-                              'iOS ${device.iosVersion.isEmpty ? '?' : device.iosVersion} · ${device.connection} · ${_short(device.udid)}',
+                              'iOS ${device.iosVersion.isEmpty ? '?' : device.iosVersion} · ${device.connection}',
                             ),
-                            onTap: () async {
-                              final navigator = Navigator.of(context);
-                              navigator.pop();
-                              final ok = await state.installIpaToDevice(
-                                device: device,
+                            onTap: () {
+                              state.enqueueInstallFile(
                                 filePath: filePath,
+                                appName: title,
+                                device: device,
                               );
-                              if (!context.mounted) return;
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    ok ? '已安装到 ${device.name}' : '安装失败，请查看运行日志',
-                                  ),
-                                ),
-                              );
+                              Navigator.of(context).pop();
                             },
                           ),
                         ),

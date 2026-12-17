@@ -66,7 +66,6 @@ struct ContentView: View {
         .sheet(isPresented: $state.showAccountManager) { AccountManagerView(state: state) }
         .sheet(isPresented: $state.twoFactorRequired) { TwoFactorView(state: state) }
         .sheet(item: $state.versionApps) { app in VersionSheet(app: app, state: state) }
-        .sheet(item: $state.completedFile) { file in DownloadCompleteSheet(file: file, state: state) }
         .sheet(isPresented: Binding(
             get: { state.retryAccountTaskID != nil },
             set: { if !$0 {

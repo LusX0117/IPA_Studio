@@ -5,9 +5,17 @@ struct ConnectedDevice: Hashable {
     let udid: String
     let name: String
     let iosVersion: String
+    let model: String
     let wifi: Bool
 
     var connection: String { wifi ? "Wi-Fi" : "USB" }
+
+    /// 设备名 + 型号 + UDID 尾号，避免同名设备分不清。
+    var displayName: String {
+        let tail = udid.count > 8 ? String(udid.suffix(8)) : udid
+        return ([name, model.isEmpty ? nil : model, tail] as [String?])
+            .compactMap { $0 }.joined(separator: " · ")
+    }
 }
 
 /// 封装 libimobiledevice 命令行工具，读取设备与已安装应用。
@@ -57,14 +65,17 @@ enum DeviceClient {
                 if result.contains(where: { $0.udid == udid }) { continue }
                 var name = ""
                 var version = ""
+                var model = ""
                 if let info = try? await run(infoTool, networkArgs(wifi) + ["-u", udid], timeout: 20) {
                     name = field(info.stdout, "DeviceName")
                     version = field(info.stdout, "ProductVersion")
+                    model = field(info.stdout, "ProductType")
                 }
                 result.append(ConnectedDevice(
                     udid: udid,
                     name: name.isEmpty ? shortUDID(udid) : name,
                     iosVersion: version,
+                    model: model,
                     wifi: wifi
                 ))
             }
@@ -169,7 +180,10 @@ enum DeviceClient {
     private static func shortUDID(_ udid: String) -> String { String(udid.prefix(12)) }
 
     private static func field(_ text: String, _ key: String) -> String {
-        let regex = try? NSRegularExpression(pattern: #"^\s*\(key):[ \t]*(.+?)[ \t]*$"#, options: [.anchorsMatchLines])
+        let regex = try? NSRegularExpression(
+            pattern: #"^\s*\#(key):[ \t]*(.+?)[ \t]*$"#,
+            options: [.anchorsMatchLines]
+        )
         let ns = text as NSString
         let range = NSRange(location: 0, length: ns.length)
         guard let match = regex?.firstMatch(in: text, range: range), match.numberOfRanges > 2 else { return "" }

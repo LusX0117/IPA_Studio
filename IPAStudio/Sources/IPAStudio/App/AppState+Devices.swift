@@ -74,6 +74,7 @@ extension AppState {
             udid: snapshot.udid,
             name: snapshot.name,
             iosVersion: snapshot.iosVersion,
+            model: "",
             wifi: snapshot.connection == "Wi-Fi"
         )
         await readInstalledApps(for: device)
@@ -89,64 +90,133 @@ extension AppState {
 
     // MARK: - 有线安装
 
-    /// 通过 USB / Wi-Fi 安装 IPA，返回是否成功。
-    func installIpa(at url: URL, to device: ConnectedDevice) async -> Bool {
+    /// 把本地 IPA 加入安装队列。
+    @discardableResult
+    func enqueueInstallFile(filePath: URL, appName: String, device: ConnectedDevice) -> UUID {
+        var task = DownloadTask(
+            app: StoreApp(appID: 0, name: appName, bundleID: "", version: ""),
+            version: nil
+        )
+        task.status = .completed
+        task.outputURL = filePath
+        task.message = "等待安装"
+        downloadTasks.append(task)
+        prepareInstall(taskID: task.id, device: device)
+        return task.id
+    }
+
+    /// 把已下载任务加入安装队列。
+    func enqueueInstall(taskID: UUID, device: ConnectedDevice) {
+        guard let task = downloadTasks.first(where: { $0.id == taskID }),
+              task.status == .completed, task.outputURL != nil else { return }
+        prepareInstall(taskID: taskID, device: device)
+    }
+
+    private func prepareInstall(taskID: UUID, device: ConnectedDevice) {
+        guard let index = downloadTasks.firstIndex(where: { $0.id == taskID }) else { return }
+        downloadTasks[index].installStatus = .pending
+        downloadTasks[index].installDeviceName = device.displayName
+        downloadTasks[index].installDeviceUDID = device.udid
+        downloadTasks[index].installDeviceModel = device.model
+        downloadTasks[index].installDeviceWifi = device.wifi
+        downloadTasks[index].installError = nil
+        downloadTasks[index].installedAt = nil
+        appendLog("已加入安装队列：\(downloadTasks[index].app.name) → \(device.displayName)")
+        processInstallQueue()
+    }
+
+    /// 安装失败后重新入队。
+    func retryInstall(taskID: UUID) {
+        guard let index = downloadTasks.firstIndex(where: { $0.id == taskID }),
+              downloadTasks[index].installStatus == .failed,
+              downloadTasks[index].outputURL != nil else { return }
+        downloadTasks[index].installStatus = .pending
+        downloadTasks[index].installError = nil
+        appendLog("重新排队安装：\(downloadTasks[index].app.name)")
+        processInstallQueue()
+    }
+
+    /// 安装串行执行，一次只装一个。
+    private func processInstallQueue() {
+        guard !installQueueRunning else { return }
+        installQueueRunning = true
+        Task { @MainActor in
+            while let next = self.downloadTasks.first(where: { $0.installStatus == .pending }) {
+                await self.runInstall(taskID: next.id)
+            }
+            self.installQueueRunning = false
+            self.isInstalling = false
+            self.installStatus = ""
+            self.activeInstallTaskID = nil
+        }
+    }
+
+    private func runInstall(taskID: UUID) async {
+        guard let index = downloadTasks.firstIndex(where: { $0.id == taskID }),
+              let path = downloadTasks[index].outputURL,
+              let udid = downloadTasks[index].installDeviceUDID else { return }
+        let device = ConnectedDevice(
+            udid: udid,
+            name: downloadTasks[index].installDeviceName ?? String(udid.prefix(12)),
+            iosVersion: "",
+            model: downloadTasks[index].installDeviceModel ?? "",
+            wifi: downloadTasks[index].installDeviceWifi
+        )
         guard DeviceClient.toolsAvailable() else {
+            downloadTasks[index].installStatus = .failed
+            downloadTasks[index].installError = "未找到设备工具"
             errorMessage = "未找到设备工具，请重新构建应用。"
-            return false
+            return
         }
-        if isInstalling {
-            appendLog("已有安装任务进行中，跳过：\(device.name)")
-            return false
-        }
+
+        activeInstallTaskID = taskID
         isInstalling = true
-        installDeviceName = device.name
-        installPercent = 0
-        installStatus = "正在安装到 \(device.name)…"
-        appendLog("开始安装到设备：\(device.name) · \(device.udid)")
+        downloadTasks[index].installStatus = .installing
+        downloadTasks[index].installError = nil
+        installDeviceName = device.displayName
+        installStatus = "正在安装到 \(device.displayName)"
+        appendLog("开始安装到设备：\(downloadTasks[index].app.name) → \(device.displayName)")
         let result = await DeviceClient.installIpa(
-            at: url,
+            at: path,
             to: device,
             onLog: { [weak self] text in
                 Task { @MainActor in
-                    self?.installStatus = "\(text) · \(device.name)"
-                }
-            },
-            onProgress: { [weak self] percent in
-                Task { @MainActor in
-                    self?.installPercent = percent
+                    self?.installStatus = "\(text) · \(device.displayName)"
                 }
             }
         )
         let output = result?.stderr.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
             ? result?.stderr.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             : result?.stdout.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        isInstalling = false
         guard let result, result.exitCode == 0 else {
-            let message = output.isEmpty ? "安装失败" : output
-            installPercent = 0
-            installStatus = "安装失败 · \(device.name)"
+            let message = output.isEmpty ? "退出码 \(result?.exitCode ?? -1)" : output
+            downloadTasks[index].installStatus = .failed
+            downloadTasks[index].installError = message
+            downloadTasks[index].installedAt = Date()
+            installStatus = "安装失败 · \(device.displayName)"
             errorMessage = "安装失败：\(message)"
-            appendLog("安装失败：\(device.name) · \(message)")
-            return false
+            appendLog("安装失败：\(downloadTasks[index].app.name) · \(device.displayName) · \(message)")
+            isInstalling = false
+            return
         }
-        installPercent = 100
-        installStatus = "已安装到 \(device.name)"
-        appendLog("安装完成：\(device.name)\n\(output)")
-        return true
+        downloadTasks[index].installStatus = .completed
+        downloadTasks[index].installedAt = Date()
+        installStatus = "已安装到 \(device.displayName)"
+        appendLog("安装完成：\(downloadTasks[index].app.name) · \(device.displayName)\n\(output)")
+        isInstalling = false
     }
 
-    /// 下载完成后若检测到已连接设备，自动安装到第一台（优先 USB）。
-    func autoInstallAfterDownload(at url: URL, appName: String) async {
-        guard settings.autoInstallOnComplete, !isInstalling else { return }
+    /// 下载完成后若检测到已连接设备，自动加入安装队列（优先 USB）。
+    func autoInstallAfterDownload(taskID: UUID, filePath: URL, appName: String) async {
+        guard settings.autoInstallOnComplete else { return }
         guard DeviceClient.toolsAvailable() else { return }
         await scanDevices()
         guard let device = connectedDevices.first(where: { !$0.wifi }) ?? connectedDevices.first else {
             appendLog("未发现已连接设备，跳过自动安装：\(appName)")
             return
         }
-        appendLog("下载完成，自动安装到 \(device.name)：\(appName)")
-        _ = await installIpa(at: url, to: device)
+        appendLog("下载完成，自动安装到 \(device.displayName)：\(appName)")
+        enqueueInstall(taskID: taskID, device: device)
     }
 
     // MARK: - 更新检查

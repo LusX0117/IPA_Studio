@@ -5,22 +5,57 @@ struct DownloadsView: View {
     @ObservedObject var state: AppState
     @State private var installURL: URL?
     @State private var installTitle = ""
+    @State private var page = 0
+
+    private enum Page: Int, CaseIterable {
+        case downloading = 0
+        case downloaded = 1
+        case installing = 2
+        case installed = 3
+
+        var title: String {
+            switch self {
+            case .downloading: return "下载中"
+            case .downloaded: return "已下载"
+            case .installing: return "安装中"
+            case .installed: return "安装完成"
+            }
+        }
+    }
+
+    private var tasks: [DownloadTask] {
+        let all = state.downloadTasks
+        switch Page(rawValue: page) ?? .downloading {
+        case .downloading:
+            return all.filter { $0.status != .completed }
+        case .downloaded:
+            return all.filter { $0.status == .completed && $0.installStatus == .none }
+        case .installing:
+            return all.filter { $0.installStatus == .pending || $0.installStatus == .installing }
+        case .installed:
+            return all.filter { $0.installStatus == .completed || $0.installStatus == .failed }
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 14) {
                 PageHeading(
                     title: "下载管理",
-                    subtitle: "同时下载多个 IPA，其余任务自动排队",
+                    subtitle: "下载与安装分开显示，安装会逐个排队执行",
                     systemImage: "square.and.arrow.down.on.square"
                 )
 
                 HStack(spacing: 10) {
-                    StatusTag(text: "下载中 \(state.runningDownloadCount)", systemImage: "arrow.down.circle", color: AppTheme.brandStart)
-                    StatusTag(text: "排队 \(state.queuedDownloadCount)", systemImage: "clock", color: .orange)
-                    StatusTag(text: "已完成 \(state.downloadTasks.filter { $0.status == .completed }.count)", systemImage: "checkmark.circle", color: .green)
-                    StatusTag(text: "失败 \(state.downloadTasks.filter { $0.status == .failed }.count)", systemImage: "exclamationmark.circle", color: .red)
+                    Picker("阶段", selection: $page) {
+                        ForEach(Page.allCases, id: \.rawValue) { item in
+                            Text(item.title).tag(item.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+
                     Spacer()
+
                     Picker("并发数", selection: Binding(
                         get: { state.settings.maxConcurrentDownloads },
                         set: { state.setMaxConcurrentDownloads($0) }
@@ -29,8 +64,8 @@ struct DownloadsView: View {
                             Text("\(value) 个").tag(value)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .frame(width: 250)
+                    .pickerStyle(.menu)
+                    .frame(width: 96)
 
                     Button {
                         state.clearFinishedDownloads()
@@ -38,7 +73,6 @@ struct DownloadsView: View {
                         Label("清空记录", systemImage: "trash")
                     }
                     .controlSize(.small)
-                    .disabled(state.downloadTasks.allSatisfy { !$0.isFinished })
 
                     Button {
                         state.openDownloadsFolder()
@@ -50,39 +84,17 @@ struct DownloadsView: View {
             }
             .padding(AppTheme.padLarge)
 
-            if state.isInstalling || !state.installStatus.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
-                        Image(systemName: "iphone")
-                            .foregroundStyle(AppTheme.brandStart)
-                        Text(state.installStatus.isEmpty ? "正在安装…" : state.installStatus)
-                            .font(.caption)
-                            .lineLimit(1)
-                        if state.isInstalling {
-                            Text("\(state.installPercent)%")
-                                .font(.caption2)
-                        }
-                        Spacer()
-                    }
-                    if state.isInstalling {
-                        ProgressView(value: Double(state.installPercent) / 100)
-                            .tint(AppTheme.brandStart)
-                    }
-                }
-                .padding(.horizontal, AppTheme.padLarge)
-            }
-
             ScrollView {
-                if state.downloadTasks.isEmpty {
+                if tasks.isEmpty {
                     EmptyStateView(
-                        systemImage: "square.and.arrow.down",
-                        title: "还没有下载任务",
-                        message: "在「搜索与下载」里选择应用开始下载，任务会显示在这里。"
+                        systemImage: Page(rawValue: page)?.title == "下载中" ? "arrow.down.circle" : "square.and.arrow.down",
+                        title: "当前分页暂无任务",
+                        message: "下载完成后可在「已下载」页安装到手机；安装任务会进入「安装中」。"
                     )
                     .padding(.top, 40)
                 } else {
                     LazyVStack(spacing: 10) {
-                        ForEach(state.downloadTasks) { task in
+                        ForEach(tasks) { task in
                             DownloadTaskRow(
                                 task: task,
                                 state: state,
@@ -126,6 +138,16 @@ private struct DownloadTaskRow: View {
         }
     }
 
+    private var installColor: Color {
+        switch task.installStatus {
+        case .pending: return .orange
+        case .installing: return AppTheme.brandStart
+        case .completed: return .green
+        case .failed: return .red
+        case .none: return .secondary
+        }
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 12) {
@@ -146,27 +168,48 @@ private struct DownloadTaskRow: View {
                         .foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 6)
-                StatusTag(text: task.statusLabel, systemImage: task.statusIcon, color: statusColor)
+                StatusTag(
+                    text: task.status == .completed ? "下载完成" : task.statusLabel,
+                    systemImage: task.statusIcon,
+                    color: statusColor
+                )
             }
 
-            ProgressView(value: task.status == .completed ? 1 : task.progress)
-                .tint(statusColor)
+            if task.status == .downloading {
+                ProgressView(value: task.progress)
+                    .tint(statusColor)
+            }
 
             HStack(spacing: 8) {
-                Text(task.message.isEmpty ? task.progressDescription : "\(task.progressDescription) · \(task.message)")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                if task.status == .downloading {
-                    Text(task.speedDescription)
-                        .font(.caption2)
+                if task.installStatus != .none {
+                    if task.installStatus == .installing {
+                        ProgressView()
+                            .controlSize(.small)
+                    }
+                    StatusTag(
+                        text: task.installStatusText,
+                        systemImage: task.installStatus == .completed ? "checkmark.circle" : "iphone",
+                        color: installColor
+                    )
+                    if let name = task.installDeviceName {
+                        Text(name)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
                 }
+
                 Spacer()
+
                 if task.isActive {
                     Button("取消") { state.cancelDownload(id: task.id) }
                         .controlSize(.small)
                 }
-                if task.status == .completed, let url = task.outputURL {
+                if task.status == .failed || task.status == .cancelled {
+                    Button("重试") { state.retryDownload(id: task.id) }
+                        .controlSize(.small)
+                }
+                if task.status == .completed && task.installStatus == .none, let url = task.outputURL {
                     Button {
                         onInstall(url, task.app.name)
                     } label: {
@@ -174,8 +217,8 @@ private struct DownloadTaskRow: View {
                     }
                     .controlSize(.small)
                 }
-                if task.status == .failed || task.status == .cancelled {
-                    Button("重试") { state.retryDownload(id: task.id) }
+                if task.installStatus == .failed {
+                    Button("重试安装") { state.retryInstall(taskID: task.id) }
                         .controlSize(.small)
                 }
                 Button {
@@ -186,6 +229,18 @@ private struct DownloadTaskRow: View {
                 .controlSize(.small)
                 .buttonStyle(.borderless)
                 .help("移除记录")
+            }
+
+            if task.status == .completed {
+                Text(task.installError ?? task.installStatusText)
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            } else {
+                Text(task.message.isEmpty ? task.progressDescription : "\(task.progressDescription) · \(task.message)")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
             }
         }
         .padding(AppTheme.pad)
@@ -199,7 +254,7 @@ extension DownloadTask {
         switch status {
         case .queued: return "排队中"
         case .downloading: return "下载中"
-        case .completed: return "已完成"
+        case .completed: return "下载完成"
         case .failed: return "失败"
         case .cancelled: return "已取消"
         }

@@ -1,78 +1,180 @@
 import '../models/device_models.dart';
+import '../models/download_task.dart';
 import '../models/store_app.dart';
 import '../services/device_client.dart';
 import 'app_state.dart';
 
 extension AppStateDevices on AppState {
-  /// 通过 USB / Wi-Fi 安装 IPA。
-  Future<bool> installIpaToDevice({
-    required ConnectedDevice device,
+  /// 把本地 IPA 加入安装队列。
+  DownloadTask enqueueInstallFile({
     required String filePath,
-  }) async {
+    required String appName,
+    required ConnectedDevice device,
+  }) {
+    final task = DownloadTask(
+      app: StoreApp(
+        appId: 0,
+        name: appName,
+        bundleId: '',
+        version: '',
+      ),
+    );
+    task.status = DownloadStatus.completed;
+    task.outputPath = filePath;
+    task.message = '等待安装';
+    downloadTasks.add(task);
+    _prepareInstall(task, device);
+    return task;
+  }
+
+  /// 把已下载任务加入安装队列。
+  void enqueueInstall(DownloadTask task, ConnectedDevice device) {
+    if (task.outputPath == null || task.status != DownloadStatus.completed) {
+      return;
+    }
+    _prepareInstall(task, device);
+  }
+
+  /// 安装失败后重新入队。
+  void retryInstall(String taskId) {
+    for (final task in downloadTasks) {
+      if (task.id != taskId ||
+          task.installStatus != InstallStatus.failed ||
+          task.outputPath == null) {
+        continue;
+      }
+      task.installStatus = InstallStatus.pending;
+      task.installError = null;
+      appendLog('重新排队安装：${task.app.name}');
+      notifyListeners();
+      _processInstallQueue();
+      return;
+    }
+  }
+
+  void _prepareInstall(DownloadTask task, ConnectedDevice device) {
+    task.installStatus = InstallStatus.pending;
+    task.installDeviceName = device.displayName;
+    task.installDeviceUdid = device.udid;
+    task.installDeviceModel = device.model;
+    task.installDeviceWifi = device.wifi;
+    task.installError = null;
+    task.installedAt = null;
+    appendLog('已加入安装队列：${task.app.name} → ${device.displayName}');
+    notifyListeners();
+    _processInstallQueue();
+  }
+
+  /// 安装串行执行，一次只装一个。
+  void _processInstallQueue() {
+    if (installQueueRunning) return;
+    installQueueRunning = true;
+    _runInstallQueue();
+  }
+
+  Future<void> _runInstallQueue() async {
+    try {
+      while (true) {
+        DownloadTask? next;
+        for (final task in downloadTasks) {
+          if (task.installStatus == InstallStatus.pending) {
+            next = task;
+            break;
+          }
+        }
+        if (next == null) break;
+        await _runInstall(next);
+      }
+    } finally {
+      installQueueRunning = false;
+      isInstalling = false;
+      installStatus = '';
+      activeInstallTaskId = null;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _runInstall(DownloadTask task) async {
+    final path = task.outputPath;
+    final udid = task.installDeviceUdid;
+    if (path == null || udid == null) {
+      task.installStatus = InstallStatus.failed;
+      task.installError = '缺少 IPA 文件或设备信息';
+      notifyListeners();
+      return;
+    }
+    final device = ConnectedDevice(
+      udid: udid,
+      name: task.installDeviceName ?? _short(udid),
+      iosVersion: '',
+      model: task.installDeviceModel ?? '',
+      wifi: task.installDeviceWifi,
+    );
     if (!devices.toolsAvailable(enginePath)) {
+      task.installStatus = InstallStatus.failed;
+      task.installError = '未找到设备工具';
       errorMessage = '未找到设备工具，请重新构建应用。';
       notifyListeners();
-      return false;
+      return;
     }
-    if (isInstalling) {
-      appendLog('已有安装任务进行中，跳过：${device.name}');
-      return false;
-    }
+
+    activeInstallTaskId = task.id;
     isInstalling = true;
-    installDeviceName = device.name;
-    installPercent = 0;
-    installStatus = '正在安装到 ${device.name}…';
-    appendLog('开始安装到设备：${device.name} · ${device.udid}');
+    task.installStatus = InstallStatus.installing;
+    task.installError = null;
+    installDeviceName = device.displayName;
+    installStatus = '正在安装到 ${device.displayName}';
+    appendLog('开始安装到设备：${task.app.name} → ${device.displayName}');
     notifyListeners();
 
     final result = await devices.installIpa(
       enginePath,
       device,
-      filePath,
+      path,
       onLog: (message) {
-        installStatus = '$message · ${device.name}';
-        notifyListeners();
-      },
-      onProgress: (percent) {
-        installPercent = percent;
+        installStatus = '$message · ${device.displayName}';
         notifyListeners();
       },
     );
     final output = result.stderr.trim().isEmpty
         ? result.stdout.trim()
         : result.stderr.trim();
-    isInstalling = false;
+
     if (result.exitCode == 0) {
-      installPercent = 100;
-      installStatus = '已安装到 ${device.name}';
-      appendLog('安装完成：${device.name}\n$output');
-      notifyListeners();
-      return true;
+      task.installStatus = InstallStatus.completed;
+      task.installedAt = DateTime.now();
+      installStatus = '已安装到 ${device.displayName}';
+      appendLog('安装完成：${task.app.name} · ${device.displayName}\n$output');
+    } else {
+      task.installStatus = InstallStatus.failed;
+      task.installError = output.isEmpty ? '退出码 ${result.exitCode}' : output;
+      installStatus = '安装失败 · ${device.displayName}';
+      errorMessage = '安装失败：${task.installError}';
+      appendLog('安装失败：${task.app.name} · ${device.displayName} · ${task.installError}');
     }
-    installPercent = 0;
-    installStatus = '安装失败 · ${device.name}';
-    errorMessage = '安装失败：${output.isEmpty ? '退出码 ${result.exitCode}' : output}';
-    appendLog('安装失败：${device.name} · $output');
+    task.installedAt ??= DateTime.now();
+    isInstalling = false;
     notifyListeners();
-    return false;
   }
 
-  /// 下载完成后若检测到已连接设备，自动安装到第一台（优先 USB）。
-  Future<void> autoInstallAfterDownload(String filePath, String appName) async {
+  String _short(String udid) => udid.length > 12 ? udid.substring(0, 12) : udid;
+
+  /// 下载完成后若检测到已连接设备，自动加入安装队列（优先 USB）。
+  Future<void> autoInstallAfterDownload(DownloadTask task) async {
     if (!settings.autoInstallOnComplete) return;
-    if (isInstalling) return;
+    if (task.status != DownloadStatus.completed || task.outputPath == null) return;
     if (!devices.toolsAvailable(enginePath)) return;
     await scanDevices();
     if (connectedDevices.isEmpty) {
-      appendLog('未发现已连接设备，跳过自动安装：$appName');
+      appendLog('未发现已连接设备，跳过自动安装：${task.app.name}');
       return;
     }
     final device = connectedDevices.firstWhere(
       (item) => !item.wifi,
       orElse: () => connectedDevices.first,
     );
-    appendLog('下载完成，自动安装到 ${device.name}：$appName');
-    await installIpaToDevice(device: device, filePath: filePath);
+    appendLog('下载完成，自动安装到 ${device.displayName}：${task.app.name}');
+    enqueueInstall(task, device);
   }
 
   /// 读取已保存的设备快照列表。

@@ -76,7 +76,7 @@ extension AppState {
     }
 
     func clearFinishedDownloads() {
-        downloadTasks.removeAll { $0.isFinished }
+        downloadTasks.removeAll { $0.isFinished && $0.installStatus == .none }
     }
 
     func setAutoInstallOnComplete(_ value: Bool) {
@@ -256,9 +256,8 @@ extension AppState {
         }
         appendLog("已保存：\(file.name)")
         refreshLocalFiles()
-        completedFile = file
         Task { @MainActor in
-            await self.autoInstallAfterDownload(at: finalURL, appName: app.name)
+            await self.autoInstallAfterDownload(taskID: id, filePath: finalURL, appName: app.name)
         }
     }
 

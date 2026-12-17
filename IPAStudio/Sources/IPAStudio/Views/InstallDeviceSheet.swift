@@ -25,14 +25,12 @@ struct InstallDeviceSheet: View {
                 .foregroundStyle(.secondary)
 
             if !state.installStatus.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    if state.isInstalling { ProgressView().controlSize(.small) }
                     Text(state.installStatus)
                         .font(.caption2)
                         .foregroundStyle(.secondary)
-                    if state.isInstalling {
-                        ProgressView(value: Double(state.installPercent) / 100)
-                            .tint(AppTheme.brandStart)
-                    }
+                    Spacer()
                 }
             }
 
@@ -48,18 +46,16 @@ struct InstallDeviceSheet: View {
                     LazyVStack(spacing: 8) {
                         ForEach(state.connectedDevices, id: \.udid) { device in
                             Button {
-                                Task {
-                                    let ok = await state.installIpa(at: fileURL, to: device)
-                                    if ok { dismiss() }
-                                }
+                                state.enqueueInstallFile(filePath: fileURL, appName: title, device: device)
+                                dismiss()
                             } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: device.wifi ? "wifi" : "cable.connector")
                                         .foregroundStyle(AppTheme.brandStart)
                                     VStack(alignment: .leading, spacing: 2) {
-                                        Text(device.name)
+                                        Text(device.displayName)
                                             .font(.system(size: 13, weight: .semibold))
-                                        Text("iOS \(device.iosVersion.isEmpty ? "?" : device.iosVersion) · \(device.connection) · \(short(device.udid))")
+                                        Text("iOS \(device.iosVersion.isEmpty ? "?" : device.iosVersion) · \(device.connection)")
                                             .font(.caption2)
                                             .foregroundStyle(.secondary)
                                     }

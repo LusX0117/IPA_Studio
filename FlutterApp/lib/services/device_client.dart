@@ -11,6 +11,7 @@ class ConnectedDevice {
   final String udid;
   final String name;
   final String iosVersion;
+  final String model;
   final bool wifi;
 
   const ConnectedDevice({
@@ -18,9 +19,20 @@ class ConnectedDevice {
     required this.name,
     required this.iosVersion,
     required this.wifi,
+    this.model = '',
   });
 
   String get connection => wifi ? 'Wi-Fi' : 'USB';
+
+  /// 设备名 + 型号 + UDID 尾号，避免同名设备分不清。
+  String get displayName {
+    final parts = <String>[name];
+    if (model.isNotEmpty) parts.add(model);
+    parts.add(_tail);
+    return parts.join(' · ');
+  }
+
+  String get _tail => udid.length > 8 ? udid.substring(udid.length - 8) : udid;
 }
 
 /// 封装 libimobiledevice 命令行工具，读取设备与已安装应用。
@@ -77,14 +89,17 @@ class DeviceClient {
         );
         var name = '';
         var version = '';
+        var model = '';
         if (info != null && info.exitCode == 0) {
           name = _field(info.stdout, 'DeviceName');
           version = _field(info.stdout, 'ProductVersion');
+          model = _field(info.stdout, 'ProductType');
         }
         result.add(ConnectedDevice(
           udid: udid,
           name: name.isEmpty ? _shortUdid(udid) : name,
           iosVersion: version,
+          model: model,
           wifi: wifi,
         ));
       }

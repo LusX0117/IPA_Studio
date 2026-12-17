@@ -6,7 +6,6 @@ import '../models/store_app.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'account_bar.dart';
-import 'download_complete_dialog.dart';
 import 'log_panel.dart';
 import 'ui_kit.dart';
 import 'versions_dialog.dart';
@@ -20,8 +19,6 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   final _searchController = TextEditingController();
-  String? _shownCompletionPath;
-
   @override
   void initState() {
     super.initState();
@@ -38,19 +35,6 @@ class _SearchPageState extends State<SearchPage> {
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
     final active = state.activeTask;
-    final completed = state.completedFile;
-
-    if (completed != null && completed.path != _shownCompletionPath) {
-      _shownCompletionPath = completed.path;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        showDialog(
-          context: context,
-          builder: (_) => DownloadCompleteDialog(file: completed),
-        );
-      });
-    }
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [

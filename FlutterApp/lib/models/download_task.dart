@@ -4,6 +4,9 @@ import 'version_option.dart';
 
 enum DownloadStatus { queued, downloading, completed, failed, cancelled }
 
+/// 安装阶段与下载阶段分开，便于在列表中分别显示。
+enum InstallStatus { none, pending, installing, completed, failed }
+
 class DownloadTask {
   static int _counter = 0;
 
@@ -22,6 +25,15 @@ class DownloadTask {
   String? outputPath;
   DateTime createdAt;
   DateTime? finishedAt;
+
+  // 安装阶段（与下载阶段独立）
+  InstallStatus installStatus = InstallStatus.none;
+  String? installDeviceName;
+  String? installDeviceUdid;
+  String? installDeviceModel;
+  bool installDeviceWifi = false;
+  String? installError;
+  DateTime? installedAt;
 
   DownloadTask({required this.app, this.version, this.accountId})
       : id = '${DateTime.now().microsecondsSinceEpoch}-${_counter++}',
@@ -59,6 +71,21 @@ class DownloadTask {
   }
 
   String get speedDescription => formatSpeed(speed);
+
+  String get installStatusText {
+    switch (installStatus) {
+      case InstallStatus.none:
+        return '';
+      case InstallStatus.pending:
+        return '等待安装';
+      case InstallStatus.installing:
+        return '正在安装';
+      case InstallStatus.completed:
+        return '安装完成';
+      case InstallStatus.failed:
+        return '安装失败';
+    }
+  }
 
   String get versionLabel => version?.displayVersion ?? app.resolvedVersionLabel;
 
