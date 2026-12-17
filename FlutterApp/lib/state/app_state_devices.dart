@@ -179,7 +179,7 @@ extension AppStateDevices on AppState {
     }
     for (final item in chosen) {
       final app = StoreApp(
-        appID: int.tryParse(item.appId) ?? 0,
+        appId: int.tryParse(item.appId) ?? 0,
         name: item.name,
         bundleID: item.bundleId,
         version: item.latestVersion,

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io' as io;
 
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
 
 import '../models/account_profile.dart';
 import '../models/device_models.dart';
@@ -89,8 +90,9 @@ class UpdateChecker {
     if (uri == null || uri.host.isEmpty) return http.Client();
     // 显式设置代理，覆盖 http 包默认只读环境变量、不读系统代理的行为。
     final inner = io.HttpClient();
-    inner.findProxy = (_) => 'PROXY ${uri.host}:${uri.port.isEmpty ? '1080' : uri.port}';
-    return http.IOClient(inner);
+    final port = uri.hasPort ? uri.port : 1080;
+    inner.findProxy = (_) => 'PROXY ${uri.host}:$port';
+    return IOClient(inner);
   }
 
   /// 跨账号轮询：每个应用依次尝试各账号区服，命中更新即停止该应用的后续检查。

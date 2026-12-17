@@ -977,7 +977,7 @@ class AppState extends ChangeNotifier {
     }
     final taskEmail = profileFor(task.accountId)?.email;
     if (settings.includeAccount && taskEmail != null) {
-      parts.add(sanitizeFileName(taskEmail));
+      parts.add(sanitizeFileName(taskEmail!));
     }
 
     final fileName = '${parts.join('_').replaceAll(' ', '_')}.ipa';
