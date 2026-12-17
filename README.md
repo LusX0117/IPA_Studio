@@ -2,8 +2,6 @@
 
 **中文** ｜ [English](README_EN.md)
 
-把「从 App Store 找回下架或未购买的应用」这件事，做成一个真正能用的桌面应用。
-
 IPA Studio 是一个跨平台桌面客户端，用于搜索 App Store 应用、下载已购买的 IPA（含已下架的历史版本）、管理多账号区服，并通过数据线直接把 IPA 安装到 iPhone。底层复用开源项目 [ipatool-cpp](https://github.com/Sorvigolova/ipatool) 与 [libimobiledevice](https://github.com/libimobiledevice/libimobiledevice)，上层是全新编写的图形界面与下载调度系统。
 
 > 本仓库是 [kda2495/IPA_Downloader](https://github.com/kda2495/IPA_Downloader) 的 fork（二次开发）。上游是一个 PowerShell 命令行脚本；本仓库在它之上补齐了图形界面、并发下载、有线安装与设备更新检查。
