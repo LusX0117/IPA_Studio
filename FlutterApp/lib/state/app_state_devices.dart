@@ -181,7 +181,7 @@ extension AppStateDevices on AppState {
       final app = StoreApp(
         appId: int.tryParse(item.appId) ?? 0,
         name: item.name,
-        bundleID: item.bundleId,
+        bundleId: item.bundleId,
         version: item.latestVersion,
       );
       startDownload(app: app, accountId: item.accountId);

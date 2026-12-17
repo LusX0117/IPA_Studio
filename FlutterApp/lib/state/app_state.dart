@@ -190,7 +190,8 @@ class AppState extends ChangeNotifier {
   DeviceClient get devices => _deviceClient;
   DeviceStore get deviceStorage => _deviceStore;
   UpdateChecker get checker => _updateChecker;
-  AccountProfile? profileFor(String id) => _profileById(id);
+  AccountProfile? profileFor(String? id) =>
+      id == null ? null : _profileById(id);
   String? homeForFolder(String folder) => _homePathFor(folder);
 
   Future<void> initialize() async {
