@@ -3,8 +3,10 @@ import Foundation
 extension AppState {
     // MARK: - 入队
 
-    func startDownload(app: StoreApp, version: VersionOption?) {
-        downloadTasks.append(DownloadTask(app: app, version: version))
+    func startDownload(app: StoreApp, version: VersionOption?, accountID: String? = nil) {
+        // 入队时快照账号，排队期间切换账号不影响该任务。
+        let resolvedID = accountID ?? activeAccountID
+        downloadTasks.append(DownloadTask(app: app, version: version, accountID: resolvedID))
         appendLog("已加入下载任务：\(app.name)")
         processQueue()
     }
@@ -13,7 +15,7 @@ extension AppState {
         let apps = results.filter { selectedIDs.contains($0.id) }
         guard !apps.isEmpty else { return }
         for app in apps {
-            downloadTasks.append(DownloadTask(app: app, version: nil))
+            downloadTasks.append(DownloadTask(app: app, version: nil, accountID: activeAccountID))
         }
         selectedIDs.removeAll()
         appendLog("已加入 \(apps.count) 个下载任务。")
@@ -83,7 +85,8 @@ extension AppState {
         updateTask(id: id) { $0.status = .downloading; $0.message = "准备中…" }
         defer { if activeTaskID == id { activeTaskID = nil } }
 
-        if let size = await AppStoreLookup().expectedSize(appID: app.appID, storefront: account?.storefront) {
+        let taskStorefront = profile(for: task.accountID)?.storefront ?? account?.storefront
+        if let size = await AppStoreLookup().expectedSize(appID: app.appID, storefront: taskStorefront) {
             updateTask(id: id) { $0.totalBytes = size }
         }
 
@@ -129,8 +132,8 @@ extension AppState {
             appID: app.appID,
             version: version,
             output: temporaryURL,
-            home: activeHome,
-            passphrase: activePassphrase,
+            home: home(forAccountID: task.accountID),
+            passphrase: passphrase(forAccountID: task.accountID),
             onProgress: { percent in
                 Task { @MainActor [weak self] in
                     self?.updateTask(id: id) { $0.reportedPercent = percent }
@@ -158,6 +161,7 @@ extension AppState {
                                               version: version,
                                               versionLabel: versionLabel,
                                               safeName: safeName,
+                                              accountID: task.accountID,
                                               in: outputDirectory) else {
             DownloadTempFiles.remove(in: outputDirectory, prefix: temporaryName)
             return
@@ -181,9 +185,10 @@ extension AppState {
     private func finalizeDownload(temporaryURL: URL,
                                   app: StoreApp,
                                   version: VersionOption?,
-                                  versionLabel: String,
-                                  safeName: String,
-                                  in outputDirectory: URL) -> URL? {
+                                              versionLabel: String,
+                                              safeName: String,
+                                              accountID: String?,
+                                              in outputDirectory: URL) -> URL? {
         let metadata = IPAReader.metadata(at: temporaryURL)
         let minOS = metadata?.minOS ?? version?.minimumOSVersion ?? "NA"
         let platform = metadata?.platform ?? "iOS"
@@ -195,7 +200,7 @@ extension AppState {
             parts.append(platform)
             parts.append("\(minOS)+")
         }
-        if settings.includeAccount, let email = account?.email {
+        if settings.includeAccount, let email = profile(for: accountID)?.email {
             parts.append(FileNameSanitizer.sanitize(email))
         }
 

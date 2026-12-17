@@ -1,0 +1,43 @@
+import Foundation
+
+/// 从手机读出的单个已安装应用。
+struct InstalledApp: Codable, Identifiable, Hashable {
+    let bundleID: String
+    /// App Store numeric id（iTunesMetadata 的 itemId），可能为空。
+    let appID: String
+    let name: String
+    /// CFBundleShortVersionString，缺失时回退 CFBundleVersion。
+    let version: String
+
+    var id: String { bundleID.isEmpty ? name : bundleID }
+    var canCheckUpdates: Bool { !appID.isEmpty }
+}
+
+/// 一台手机在某次读取时的快照，按 UDID 单独保存。
+struct DeviceSnapshot: Codable, Identifiable, Hashable {
+    let udid: String
+    let name: String
+    let iosVersion: String
+    let connection: String
+    let capturedAt: Date
+    let apps: [InstalledApp]
+
+    var id: String { udid }
+}
+
+/// 更新检查结果：某个已安装应用在某账号区服下找到的更新版本。
+struct UpdateCandidate: Identifiable, Hashable {
+    let appID: String
+    let bundleID: String
+    let name: String
+    let installedVersion: String
+    let latestVersion: String
+    /// 命中该更新的账号 id（邮箱小写）。
+    let accountID: String
+    let accountDescription: String
+    let storefront: String
+    var selected: Bool = true
+
+    var id: String { "\(appID)-\(accountID)" }
+    var storefrontLabel: String { storefront.isEmpty ? "未知区服" : storefront.uppercased() }
+}

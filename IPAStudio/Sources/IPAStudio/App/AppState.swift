@@ -6,6 +6,7 @@ import SwiftUI
 /// - `AppState+Search.swift`：搜索与版本列表
 /// - `AppState+Download.swift`：下载队列与进度
 /// - `AppState+Files.swift`：本地文件、分享、设置
+/// - `AppState+Devices.swift`：设备快照、跨账号更新检查
 @MainActor
 final class AppState: ObservableObject {
     // 账号
@@ -47,6 +48,20 @@ final class AppState: ObservableObject {
     @Published var busyTitle = ""
     @Published var logs: [String] = []
     @Published var localFiles: [IPAFile] = []
+
+    // 设备与更新
+    /// 已保存的设备快照（按 UDID 分别保存）。
+    @Published var deviceSnapshots: [DeviceSnapshot] = []
+    /// 当前正在查看的设备快照。
+    @Published var selectedDevice: DeviceSnapshot?
+    /// 当前扫描到的连接中设备。
+    @Published var connectedDevices: [ConnectedDevice] = []
+    @Published var isReadingDevice = false
+    @Published var isCheckingUpdates = false
+    @Published var updateCandidates: [UpdateCandidate] = []
+    @Published var selectedUpdateIDs: Set<String> = []
+    @Published var updateCheckProgress = ""
+
     @Published var settings = AppSettings.load()
     @Published var errorMessage: String?
 
@@ -85,6 +100,22 @@ final class AppState: ObservableObject {
         return AccountStore.loadPassphrase(for: id)
     }
 
+    /// 按账号 id 取档案 / HOME / 口令，供排队任务在入队时快照账号。
+    func profile(for id: String?) -> AccountProfile? {
+        guard let id else { return nil }
+        return accounts.first { $0.id == id }
+    }
+
+    func home(forAccountID id: String?) -> URL? {
+        guard let profile = profile(for: id) else { return nil }
+        return AccountStore.homeURL(for: profile)
+    }
+
+    func passphrase(forAccountID id: String?) -> String? {
+        guard let id else { return nil }
+        return AccountStore.loadPassphrase(for: id)
+    }
+
     init() {
         self.client = IpatoolLocator.url().map { IpatoolClient(executable: $0) }
         if activeAccountID == nil {
@@ -98,6 +129,7 @@ final class AppState: ObservableObject {
         await migrateLegacyAccountIfNeeded()
         await checkAuth()
         refreshLocalFiles()
+        loadDeviceSnapshots()
     }
 
     // MARK: - 日志

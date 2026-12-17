@@ -10,6 +10,8 @@ class DownloadTask {
   final String id;
   final StoreApp app;
   final VersionOption? version;
+  /// 入队时快照的账号 id：排队期间切换账号不影响该任务的下载账号。
+  final String? accountId;
   DownloadStatus status;
   int bytesWritten;
   int? totalBytes;
@@ -21,7 +23,7 @@ class DownloadTask {
   DateTime createdAt;
   DateTime? finishedAt;
 
-  DownloadTask({required this.app, this.version})
+  DownloadTask({required this.app, this.version, this.accountId})
       : id = '${DateTime.now().microsecondsSinceEpoch}-${_counter++}',
         status = DownloadStatus.queued,
         bytesWritten = 0,

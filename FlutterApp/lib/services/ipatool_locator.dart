@@ -12,6 +12,10 @@ class IpatoolLocator {
     executableWindows,
     'libimobiledevice-1.0.dll',
     'libplist-2.0.dll',
+    // 设备读取工具（与 ipatool 放在同一 engine 目录）。
+    'idevice_id.exe',
+    'ideviceinfo.exe',
+    'ideviceinstaller.exe',
   ];
 
   const IpatoolLocator();

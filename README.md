@@ -21,6 +21,7 @@
 
 ## 功能
 
+- **设备与更新检查**：连接 iPhone 后自动读取已安装应用及版本号，按设备 UDID 分别保存快照；点「检查更新」按账号区服逐个比对 App Store 最新版本，发现更新后列出清单，勾选后以命中账号下载
 - **多账号管理**：可添加多个 Apple ID，一键切换；每个账号的登录状态独立存放，切换账号即切换 App Store 区服（参考 Asspp 的多区服思路，通过为每个账号分配独立 HOME 目录实现）
 - Apple 账号登录；只有在账号需要双重认证时才弹出验证码输入框
 - 登录成功后自动识别账号所属区服（US / JP / CN 等）并绑定到该账号
@@ -32,6 +33,7 @@
 - 本地 IPA 管理：Windows 支持打开文件 / 复制路径 / 在资源管理器中定位；macOS 支持 AirDrop 与系统分享、在 Finder 中定位；两端均可删除
 - 浅色 / 深色 / 跟随系统三种主题（Windows 版），macOS 跟随系统外观
 - 系统代理自动透传，运行日志可复制
+- 下载队列在入队时快照账号，中途切换账号不会影响已排队任务
 - Windows 产出便携压缩包；macOS 产出 SwiftUI 原生版 DMG
 
 ## 目录结构
@@ -45,6 +47,8 @@ FlutterApp/                    Flutter Windows 桌面应用
     theme/                    统一主题与配色
     views/                    界面组件
   scripts/                    Windows 资源准备、图标安装与构建脚本
+  lib/services/device_client.dart   设备与已装应用读取（libimobiledevice）
+  lib/services/update_checker.dart  跨账号轮询更新检查
   assets/AppsList.txt         本地应用清单（构建时从 Files/ 复制）
   assets/engine/windows/      构建时复制的 Windows 引擎与依赖库（不入库）
   assets/icon/                应用图标（Windows ICO）
@@ -63,7 +67,7 @@ Files/AppsList.txt             本地应用清单
 需要 Flutter SDK（Dart 3.4+）与 Windows 10+。构建脚本会从 `MainApp/windows_amd64/` 复制 ipatool 与依赖库到 `FlutterApp/assets/engine/windows/`，并在原生目录缺失时执行 `flutter create --platforms=windows` 生成 Runner 工程。
 
 ```powershell
-$env:VERSION = "5.2.3"
+$env:VERSION = "5.3.0"
 .\FlutterApp\scripts\build_windows.ps1
 ```
 
@@ -75,8 +79,8 @@ $env:VERSION = "5.2.3"
 
 ```bash
 SWIFT_BUILD_FLAGS=--disable-sandbox ./IPAStudio/build_app.sh
-./IPAStudio/make_dmg.sh 5.2.3
-mv IPA-Studio-5.2.3.dmg IPA-Studio-Native-5.2.3.dmg
+./IPAStudio/make_dmg.sh 5.3.0
+mv IPA-Studio-5.3.0.dmg IPA-Studio-Native-5.3.0.dmg
 ```
 
 调试时若想使用仓库外的引擎，可设置环境变量 `IPATOOL_PATH`。
@@ -88,13 +92,13 @@ mv IPA-Studio-5.2.3.dmg IPA-Studio-Native-5.2.3.dmg
 **发布方式一：推送标签（推荐）**
 
 ```bash
-git tag v5.2.3
-git push origin v5.2.3
+git tag v5.3.0
+git push origin v5.3.0
 ```
 
-标签支持 `v5.2.3` 或 `5.2.3` 两种写法。推送后自动触发，Release 中包含：
+标签支持 `v5.3.0` 或 `5.3.0` 两种写法。推送后自动触发，Release 中包含：
 
-- `IPA-Studio-Native-5.2.3.dmg`（SwiftUI 原生版，macOS）
+- `IPA-Studio-Native-5.3.0.dmg`（SwiftUI 原生版，macOS）
 - `IPA-Studio-Windows-x64.zip`（Flutter 版，Windows）
 
 **发布方式二：手动触发**

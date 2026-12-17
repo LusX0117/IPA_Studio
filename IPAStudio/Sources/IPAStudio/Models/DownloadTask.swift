@@ -12,6 +12,8 @@ struct DownloadTask: Identifiable, Equatable {
     let id: UUID
     let app: StoreApp
     let version: VersionOption?
+    /// 入队时快照的账号 id：排队期间切换账号不影响该任务的下载账号。
+    let accountID: String?
     var status: Status = .queued
     var bytesWritten: Int64 = 0
     var totalBytes: Int64?
@@ -23,10 +25,11 @@ struct DownloadTask: Identifiable, Equatable {
     var createdAt = Date()
     var finishedAt: Date?
 
-    init(app: StoreApp, version: VersionOption?) {
+    init(app: StoreApp, version: VersionOption?, accountID: String? = nil) {
         self.id = UUID()
         self.app = app
         self.version = version
+        self.accountID = accountID
     }
 
     /// 优先使用 ipatool 报告的真实进度；无 PROGRESS 输出时回退到文件扫描估算。

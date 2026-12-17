@@ -1,0 +1,144 @@
+import Foundation
+
+/// 连接中的 iOS 设备。
+struct ConnectedDevice: Hashable {
+    let udid: String
+    let name: String
+    let iosVersion: String
+    let wifi: Bool
+
+    var connection: String { wifi ? "Wi-Fi" : "USB" }
+}
+
+/// 封装 libimobiledevice 命令行工具，读取设备与已安装应用。
+///
+/// 三个工具与两个 dylib 一起打包到 Contents/MacOS（与主程序同目录），
+/// 因为工具二进制的 @rpath 是 @executable_path，同目录才能加载 dylib。
+enum DeviceClient {
+    static let idTool = "idevice_id"
+    static let infoTool = "ideviceinfo"
+    static let installerTool = "ideviceinstaller"
+
+    private static var toolsDirectory: URL? {
+        Bundle.main.bundleURL
+            .appendingPathComponent("Contents/MacOS", isDirectory: true)
+    }
+
+    static func toolsAvailable() -> Bool {
+        guard let directory = toolsDirectory else { return false }
+        for name in [idTool, infoTool, installerTool] {
+            let url = directory.appendingPathComponent(name)
+            if !FileManager.default.isExecutableFile(atPath: url.path) { return false }
+        }
+        return true
+    }
+
+    private static func toolURL(_ name: String) -> URL? {
+        if let override = ProcessInfo.processInfo.environment["IPATOOL_PATH"],
+           !override.isEmpty,
+           let external = URL(string: override)?.deletingLastPathComponent() {
+            let candidate = external.appendingPathComponent(name)
+            if FileManager.default.isExecutableFile(atPath: candidate.path) { return candidate }
+        }
+        guard let directory = toolsDirectory else { return nil }
+        let url = directory.appendingPathComponent(name)
+        return FileManager.default.isExecutableFile(atPath: url.path) ? url : nil
+    }
+
+    /// 枚举 USB 与 Wi-Fi 设备。
+    static func listDevices() async -> [ConnectedDevice] {
+        var result: [ConnectedDevice] = []
+        for wifi in [false, true] {
+            let flag = wifi ? "-n" : "-l"
+            guard let ids = try? await run(idTool, [flag], timeout: 20) else { continue }
+            for line in ids.stdout.split(whereSeparator: { $0.isNewline }) {
+                let udid = line.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard looksLikeUDID(udid) else { continue }
+                if result.contains(where: { $0.udid == udid }) { continue }
+                var name = ""
+                var version = ""
+                if let info = try? await run(infoTool, networkArgs(wifi) + ["-u", udid], timeout: 20) {
+                    name = field(info.stdout, "DeviceName")
+                    version = field(info.stdout, "ProductVersion")
+                }
+                result.append(ConnectedDevice(
+                    udid: udid,
+                    name: name.isEmpty ? shortUDID(udid) : name,
+                    iosVersion: version,
+                    wifi: wifi
+                ))
+            }
+        }
+        return result
+    }
+
+    /// 读取某台设备的已安装应用列表。
+    static func installedApps(for device: ConnectedDevice) async -> [InstalledApp] {
+        var args = networkArgs(device.wifi) + ["--udid", device.udid, "list", "--user", "--xml"]
+        for attribute in [
+            "CFBundleIdentifier", "CFBundleShortVersionString", "CFBundleVersion",
+            "CFBundleDisplayName", "iTunesMetadata", "IsPlaceholder"
+        ] {
+            args += ["--attribute", attribute]
+        }
+        guard let result = try? await run(installerTool, args, timeout: 90),
+              let data = result.stdout.data(using: .utf8),
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [[String: Any]] else {
+            return []
+        }
+        return plist.compactMap { entry in
+            guard let bundleID = entry["CFBundleIdentifier"] as? String, !bundleID.isEmpty else { return nil }
+            var version = entry["CFBundleShortVersionString"] as? String ?? ""
+            if version.isEmpty { version = entry["CFBundleVersion"] as? String ?? "" }
+            var name = entry["CFBundleDisplayName"] as? String ?? ""
+            if name.isEmpty { name = bundleID }
+            return InstalledApp(
+                bundleID: bundleID,
+                appID: itemID(from: entry["iTunesMetadata"]) ?? "",
+                name: name,
+                version: version
+            )
+        }
+    }
+
+    private static func itemID(from metadata: Any?) -> String? {
+        var dict: [String: Any]?
+        if let data = metadata as? Data,
+           let parsed = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
+            dict = parsed
+        } else if let direct = metadata as? [String: Any] {
+            dict = direct
+        }
+        guard let dict else { return nil }
+        let raw: String
+        if let number = dict["itemId"] as? NSNumber {
+            raw = number.stringValue
+        } else {
+            raw = dict["itemId"] as? String ?? ""
+        }
+        return raw.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil ? raw : nil
+    }
+
+    private static func run(_ tool: String, _ arguments: [String], timeout: TimeInterval) async throws -> CommandResult {
+        guard let executable = toolURL(tool) else {
+            throw ProcessRunnerError.missingExecutable(tool)
+        }
+        return try await ProcessRunner().run(arguments, executable: executable, timeout: timeout)
+    }
+
+    private static func networkArgs(_ wifi: Bool) -> [String] { wifi ? ["-n"] : [] }
+
+    private static func looksLikeUDID(_ value: String) -> Bool {
+        value.range(of: #"^[0-9A-Fa-f][0-9A-Fa-f-]{7,}$"#, options: .regularExpression) != nil
+    }
+
+    private static func shortUDID(_ udid: String) -> String { String(udid.prefix(12)) }
+
+    private static func field(_ text: String, _ key: String) -> String {
+        let regex = try? NSRegularExpression(pattern: #"^\s*\(key):[ \t]*(.+?)[ \t]*$"#, options: [.anchorsMatchLines])
+        let ns = text as NSString
+        let range = NSRange(location: 0, length: ns.length)
+        guard let match = regex?.firstMatch(in: text, range: range), match.numberOfRanges > 2 else { return "" }
+        return ns.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

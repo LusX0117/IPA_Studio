@@ -11,12 +11,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/account_info.dart';
 import '../models/account_profile.dart';
 import '../models/app_settings.dart';
+import '../models/device_models.dart';
 import '../models/download_task.dart';
 import '../models/ipa_file.dart';
 import '../models/store_app.dart';
 import '../models/version_option.dart';
 import '../services/account_store.dart';
 import '../services/app_catalog.dart';
+import '../services/device_client.dart';
+import '../services/device_store.dart';
 import '../services/formatting.dart';
 import '../services/ipa_reader.dart';
 import '../services/ipatool_client.dart';
@@ -24,6 +27,8 @@ import '../services/ipatool_locator.dart';
 import '../services/platform_helper.dart';
 import '../services/secure_store.dart';
 import '../services/system_proxy.dart';
+import '../services/update_checker.dart';
+import 'app_state_devices.dart';
 
 class AppState extends ChangeNotifier {
   static const _settingsKey = 'ipa.settings';
@@ -37,6 +42,9 @@ class AppState extends ChangeNotifier {
   final AppCatalog _catalog;
   final IpaReader _ipaReader;
   final PlatformHelper _platform;
+  final DeviceClient _deviceClient;
+  final DeviceStore _deviceStore;
+  final UpdateChecker _updateChecker;
 
   AppState({
     IpatoolLocator? locator,
@@ -45,12 +53,18 @@ class AppState extends ChangeNotifier {
     AppCatalog? catalog,
     IpaReader? ipaReader,
     PlatformHelper? platform,
+    DeviceClient? deviceClient,
+    DeviceStore? deviceStore,
+    UpdateChecker? updateChecker,
   })  : _locator = locator ?? const IpatoolLocator(),
         _secureStore = secureStore ?? const SecureStore(),
         _systemProxy = systemProxy ?? const SystemProxy(),
         _catalog = catalog ?? const AppCatalog(),
         _ipaReader = ipaReader ?? const IpaReader(),
         _platform = platform ?? const PlatformHelper(),
+        _deviceClient = deviceClient ?? const DeviceClient(),
+        _deviceStore = deviceStore ?? const DeviceStore(),
+        _updateChecker = updateChecker ?? UpdateChecker(),
         settings = AppSettings(outputDirectory: '') {
     _sizeCache = <int, int>{};
   }
@@ -87,6 +101,20 @@ class AppState extends ChangeNotifier {
   String busyTitle = '';
   List<String> logs = [];
   List<IpaFile> localFiles = [];
+
+  // MARK: - 设备与更新
+  /// 已保存的设备快照（按 UDID 分别保存）。
+  List<DeviceSnapshot> deviceSnapshots = [];
+  /// 当前正在查看的设备快照。
+  DeviceSnapshot? selectedDevice;
+  /// 当前扫描到的连接中设备。
+  List<ConnectedDevice> connectedDevices = [];
+  bool isReadingDevice = false;
+  bool isCheckingUpdates = false;
+  List<UpdateCandidate> updateCandidates = [];
+  Set<String> selectedUpdateIds = <String>{};
+  String updateCheckProgress = '';
+
   AppSettings settings;
   String? errorMessage;
   String? enginePath;
@@ -139,6 +167,11 @@ class AppState extends ChangeNotifier {
     return AccountStore.loadPassphrase(profile.id);
   }
 
+  Future<String?> passphraseFor(String? accountId) async {
+    if (accountId == null) return null;
+    return AccountStore.loadPassphrase(accountId);
+  }
+
   List<String> get availableRegions {
     final set = <String>{};
     for (final profile in accounts) {
@@ -152,6 +185,13 @@ class AppState extends ChangeNotifier {
     if (enginePath == null) return '未找到 ${IpatoolLocator.executableName}';
     return 'ipatool-cpp 1.3.7 · ${Platform.isWindows ? 'Windows x64' : 'Apple Silicon'}';
   }
+
+  // 供 AppStateDevices extension 访问（Dart extension 跨文件无法访问私有成员）。
+  DeviceClient get devices => _deviceClient;
+  DeviceStore get deviceStorage => _deviceStore;
+  UpdateChecker get checker => _updateChecker;
+  AccountProfile? profileFor(String id) => _profileById(id);
+  String? homeForFolder(String folder) => _homePathFor(folder);
 
   Future<void> initialize() async {
     try {
@@ -184,6 +224,7 @@ class AppState extends ChangeNotifier {
       await _migrateLegacyAccountIfNeeded();
       await checkAuth();
       refreshLocalFiles(notify: false);
+      await loadDeviceSnapshots();
     } catch (error) {
       errorMessage = '初始化失败：$error';
       isCheckingAuth = false;
@@ -669,8 +710,14 @@ class AppState extends ChangeNotifier {
   void startDownload({
     required StoreApp app,
     VersionOption? version,
+    String? accountId,
   }) {
-    downloadTasks.add(DownloadTask(app: app, version: version));
+    // 入队时快照账号，排队期间切换账号不影响该任务。
+    downloadTasks.add(DownloadTask(
+      app: app,
+      version: version,
+      accountId: accountId ?? activeAccountId,
+    ));
     appendLog('已加入下载任务：${app.name}');
     _processQueue();
   }
@@ -679,7 +726,7 @@ class AppState extends ChangeNotifier {
     final apps = results.where((app) => selectedIds.contains(app.appId));
     if (apps.isEmpty) return;
     for (final app in apps) {
-      downloadTasks.add(DownloadTask(app: app));
+      downloadTasks.add(DownloadTask(app: app, accountId: activeAccountId));
     }
     selectedIds.clear();
     appendLog('已加入 ${apps.length} 个下载任务。');
@@ -752,7 +799,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final expected = await _expectedSize(task.app.appId);
+      final expected = await _expectedSize(
+        task.app.appId,
+        profileFor(task.accountId ?? '')?.storefront,
+      );
       if (expected != null) task.totalBytes = expected;
 
       final directory = Directory(settings.outputDirectory);
@@ -791,8 +841,8 @@ class AppState extends ChangeNotifier {
         appId: task.app.appId,
         version: task.version,
         outputPath: temporaryPath,
-        home: activeHome,
-        passphrase: await activePassphrase,
+        home: homeForAccount(task.accountId),
+        passphrase: await passphraseFor(task.accountId),
         onStart: (process) => _activeProcess = process,
         onProgress: (percent) {
           if (task.reportedPercent != percent) {
@@ -849,11 +899,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<int?> _expectedSize(int appId) async {
+  Future<int?> _expectedSize(int appId, [String? storefront]) async {
     final cached = _sizeCache[appId];
     if (cached != null) return cached;
     try {
-      final country = (account?.storefront ?? 'US').toLowerCase();
+      final country = (storefront ?? account?.storefront ?? 'US').toLowerCase();
       final uri = Uri.parse(
         'https://itunes.apple.com/lookup?id=$appId&country=$country',
       );
@@ -925,8 +975,9 @@ class AppState extends ChangeNotifier {
       parts.add(platform);
       parts.add('$minOs+');
     }
-    if (settings.includeAccount && account?.email != null) {
-      parts.add(sanitizeFileName(account!.email!));
+    final taskEmail = profileFor(task.accountId)?.email;
+    if (settings.includeAccount && taskEmail != null) {
+      parts.add(sanitizeFileName(taskEmail));
     }
 
     final fileName = '${parts.join('_').replaceAll(' ', '_')}.ipa';
