@@ -77,14 +77,11 @@ enum UpdateChecker {
         return StoreVersionInfo(version: version, releaseDate: releaseDate)
     }
 
-    private static let dateFormatter: ISO8601DateFormatter = {
+    private static func parseDate(_ text: String) -> Date? {
+        // 局部创建，避免静态共享 ISO8601DateFormatter 的并发安全问题。
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return formatter
-    }()
-
-    private static func parseDate(_ text: String) -> Date? {
-        dateFormatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        return formatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 
     /// 跨账号轮询：每个应用依次尝试各账号区服，命中更新即停止该应用的后续检查。
