@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../models/account_info.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import 'account_manager_dialog.dart';
@@ -25,8 +26,13 @@ class AccountBar extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadii.lg),
           border: Border.all(color: scheme.outlineVariant.withOpacity(0.5)),
         ),
-        child: Row(
-          children: [
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            if (constraints.maxWidth < 560) {
+              return _CompactAccountBar(state: state, account: account);
+            }
+            return Row(
+              children: [
             if (state.isCheckingAuth) ...[
               const SizedBox(
                 width: 18,
@@ -177,9 +183,119 @@ class AccountBar extends StatelessWidget {
                 ),
               ],
             ],
-          ],
+              ],
+            );
+          },
         ),
       ),
+    );
+  }
+}
+
+class _CompactAccountBar extends StatelessWidget {
+  final AppState state;
+  final AccountInfo? account;
+
+  const _CompactAccountBar({
+    required this.state,
+    required this.account,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    if (state.isCheckingAuth) {
+      return const Row(
+        children: [
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          SizedBox(width: 12),
+          Expanded(child: Text('正在检查账号登录状态…')),
+        ],
+      );
+    }
+
+    if (account == null) {
+      return Row(
+        children: [
+          const _Avatar(name: '?', inactive: true),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '尚未登录',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                Text(
+                  '登录后即可搜索',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: () => showDialog(
+              context: context,
+              builder: (_) => const LoginDialog(),
+            ),
+            child: const Text('登录'),
+          ),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        _Avatar(name: account!.displayName),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                account!.displayName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                account!.email ?? 'Apple 账号已连接',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton(
+          tooltip: '账号管理',
+          onPressed: () => showDialog(
+            context: context,
+            builder: (_) => const AccountManagerDialog(),
+          ),
+          icon: const Icon(Icons.manage_accounts_outlined),
+        ),
+      ],
     );
   }
 }

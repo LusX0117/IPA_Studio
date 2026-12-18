@@ -37,48 +37,63 @@ struct SearchView: View {
     private var searchCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionHeader(title: "查找应用", systemImage: "sparkle.magnifyingglass")
-            HStack(spacing: 10) {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass")
-                        .foregroundStyle(AppTheme.brandStart)
-                    TextField("应用名称、App Store 链接或 App ID（多个用逗号分隔）", text: $state.searchText)
-                        .textFieldStyle(.plain)
-                    if !state.searchText.isEmpty {
-                        Button {
-                            state.searchText = ""
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.plain)
-                        .help("清空")
-                    }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 10) {
+                    searchField
+                    searchButton
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                .background(
-                    RoundedRectangle(cornerRadius: AppTheme.radiusSmall, style: .continuous)
-                        .fill(AppTheme.canvas)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppTheme.radiusSmall, style: .continuous)
-                        .stroke(AppTheme.border, lineWidth: 1)
-                )
 
-                Button {
-                    Task { await state.search() }
-                } label: {
-                    Text("搜索")
-                        .frame(minWidth: 56)
+                VStack(alignment: .trailing, spacing: 10) {
+                    searchField
+                    searchButton
+                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(AppTheme.brandStart)
-                .keyboardShortcut(.defaultAction)
-                .disabled(state.isBusy)
             }
         }
         .padding(AppTheme.pad)
         .appCard()
+    }
+
+    private var searchField: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(AppTheme.brandStart)
+            TextField("应用名称、App Store 链接或 App ID（多个用逗号分隔）", text: $state.searchText)
+                .textFieldStyle(.plain)
+            if !state.searchText.isEmpty {
+                Button {
+                    state.searchText = ""
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                        .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+                .help("清空")
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            RoundedRectangle(cornerRadius: AppTheme.radiusSmall, style: .continuous)
+                .fill(AppTheme.canvas)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: AppTheme.radiusSmall, style: .continuous)
+                .stroke(AppTheme.border, lineWidth: 1)
+        )
+    }
+
+    private var searchButton: some View {
+        Button {
+            Task { await state.search() }
+        } label: {
+            Text("搜索")
+                .frame(minWidth: 56)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(AppTheme.brandStart)
+        .keyboardShortcut(.defaultAction)
+        .disabled(state.isBusy)
     }
 
     // MARK: 结果区
@@ -115,7 +130,23 @@ struct SearchView: View {
 
     // MARK: 底部选择栏
     private var selectionBar: some View {
-        HStack(spacing: 10) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                selectionControls
+                Spacer(minLength: 0)
+            }
+            HStack(spacing: 10) {
+                selectionControls
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .appCard(radius: AppTheme.radiusSmall)
+    }
+
+    private var selectionControls: some View {
+        Group {
             StatusTag(
                 text: "已选 \(state.selectedIDs.count) 个",
                 systemImage: "checkmark.circle",
@@ -134,11 +165,7 @@ struct SearchView: View {
             Button("清空选择") { state.selectedIDs.removeAll() }
                 .controlSize(.small)
                 .disabled(state.selectedIDs.isEmpty)
-            Spacer()
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 11)
-        .appCard(radius: AppTheme.radiusSmall)
     }
 }
 
@@ -151,7 +178,26 @@ private struct SearchResultRow: View {
     private var selected: Bool { state.selectedIDs.contains(app.id) }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 12) {
+                resultIdentity
+                Spacer(minLength: 8)
+                resultActions
+            }
+            VStack(alignment: .leading, spacing: 10) {
+                resultIdentity
+                resultActions
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 11)
+        .appCard(radius: AppTheme.radiusSmall)
+        .opacity(selected ? 1.0 : 0.96)
+    }
+
+    private var resultIdentity: some View {
+        HStack(spacing: 12) {
             Toggle("", isOn: Binding(
                 get: { selected },
                 set: { enabled in
@@ -174,15 +220,16 @@ private struct SearchResultRow: View {
                     }
                 }
             }
+        }
+    }
 
-            Spacer(minLength: 8)
-
+    private var resultActions: some View {
+        HStack(spacing: 8) {
             StatusTag(
                 text: app.version.isEmpty ? StoreApp.placeholderVersion : app.version,
                 systemImage: "tag",
                 color: AppTheme.info
             )
-
             VStack(spacing: 6) {
                 Button("下载最新版") { state.startDownload(app: app, version: nil) }
                     .buttonStyle(.borderedProminent)
@@ -193,10 +240,6 @@ private struct SearchResultRow: View {
                     .controlSize(.small)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 11)
-        .appCard(radius: AppTheme.radiusSmall)
-        .opacity(selected ? 1.0 : 0.96)
     }
 }
 

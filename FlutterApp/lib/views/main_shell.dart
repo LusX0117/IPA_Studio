@@ -58,52 +58,65 @@ class _MainShellState extends State<MainShell> {
     };
 
     return Scaffold(
-      body: Row(
-        children: [
-          Container(
-            width: 224,
-            decoration: BoxDecoration(
-              color: scheme.surface,
-              border: Border(
-                right: BorderSide(color: scheme.outlineVariant.withOpacity(0.5)),
-              ),
-            ),
-            child: SafeArea(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 22, 20, 26),
-                    child: Row(
-                      children: [
-                        const BrandMark(size: 42),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'IPA Studio',
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                'App 下载管理',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 760;
+          final sidebarWidth = compact ? 68.0 : 224.0;
+
+          return Row(
+            children: [
+              Container(
+                width: sidebarWidth,
+                decoration: BoxDecoration(
+                  color: scheme.surface,
+                  border: Border(
+                    right: BorderSide(
+                      color: scheme.outlineVariant.withOpacity(0.5),
                     ),
                   ),
+                ),
+                child: SafeArea(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Padding(
+                        padding: compact
+                            ? const EdgeInsets.fromLTRB(13, 18, 13, 22)
+                            : const EdgeInsets.fromLTRB(20, 22, 20, 26),
+                        child: compact
+                            ? const Center(child: BrandMark(size: 42))
+                            : Row(
+                                children: [
+                                  const BrandMark(size: 42),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'IPA Studio',
+                                          style: TextStyle(
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w700,
+                                            color: scheme.onSurface,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        Text(
+                                          'App 下载管理',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                      if (!compact) ...[
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 22),
                     child: Text(
@@ -117,64 +130,69 @@ class _MainShellState extends State<MainShell> {
                     ),
                   ),
                   const SizedBox(height: 10),
+                      ],
                   for (var i = 0; i < _navItems.length; i++)
                     _NavTile(
                       icon: _navItems[i].icon,
                       label: _navItems[i].label,
                       selected: _index == i,
+                      compact: compact,
                       onTap: () => setState(() => _index = i),
                     ),
                   const Spacer(),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
-                    child: Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: scheme.surfaceVariant.withOpacity(0.35),
-                        borderRadius: BorderRadius.circular(AppRadii.md),
-                        border: Border.all(
-                          color: scheme.outlineVariant.withOpacity(0.4),
+                  if (!compact)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 18),
+                      child: Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: scheme.surfaceVariant.withOpacity(0.35),
+                          borderRadius: BorderRadius.circular(AppRadii.md),
+                          border: Border.all(
+                            color: scheme.outlineVariant.withOpacity(0.4),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  Icons.bolt_rounded,
+                                  size: 14,
+                                  color: AppPalette.brandStart,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  '本地工具 · 无需上传',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: scheme.onSurface,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              '仅供娱乐与学习使用',
+                              style: TextStyle(
+                                fontSize: 10,
+                                color: scheme.onSurfaceVariant
+                                    .withOpacity(0.8),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.bolt_rounded,
-                                size: 14,
-                                color: AppPalette.brandStart,
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                '本地工具 · 无需上传',
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: scheme.onSurface,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '仅供娱乐与学习使用',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: scheme.onSurfaceVariant.withOpacity(0.8),
-                            ),
-                          ),
-                        ],
-                      ),
                     ),
-                  ),
                 ],
               ),
             ),
-          ),
-          Expanded(child: page),
-        ],
+              Expanded(child: page),
+            ],
+          );
+        },
       ),
     );
   }
@@ -295,12 +313,14 @@ class _NavTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
+  final bool compact;
   final VoidCallback onTap;
 
   const _NavTile({
     required this.icon,
     required this.label,
     required this.selected,
+    this.compact = false,
     required this.onTap,
   });
 
@@ -309,44 +329,56 @@ class _NavTile extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
-      child: Material(
-        color: selected
-            ? scheme.primary.withOpacity(0.11)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadii.md),
-        child: InkWell(
+      child: Tooltip(
+        message: compact ? label : '',
+        child: Material(
           borderRadius: BorderRadius.circular(AppRadii.md),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-            child: Row(
-              children: [
-                Icon(
-                  icon,
-                  size: 18,
-                  color: selected ? scheme.primary : scheme.onSurfaceVariant,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                      color: selected ? scheme.primary : scheme.onSurface,
-                    ),
+          color: selected
+              ? scheme.primary.withOpacity(0.11)
+              : Colors.transparent,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadii.md),
+            onTap: onTap,
+            child: Padding(
+              padding: compact
+                  ? const EdgeInsets.symmetric(horizontal: 8, vertical: 12)
+                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+              child: Row(
+                mainAxisAlignment: compact
+                    ? MainAxisAlignment.center
+                    : MainAxisAlignment.start,
+                children: [
+                  Icon(
+                    icon,
+                    size: 18,
+                    color:
+                        selected ? scheme.primary : scheme.onSurfaceVariant,
                   ),
-                ),
-                if (selected)
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      gradient: AppPalette.brandGradient,
-                      shape: BoxShape.circle,
+                  if (!compact) ...[
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color: selected ? scheme.primary : scheme.onSurface,
+                        ),
+                      ),
                     ),
-                  ),
-              ],
+                    if (selected)
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          gradient: AppPalette.brandGradient,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                  ],
+                ],
+              ),
             ),
           ),
         ),
