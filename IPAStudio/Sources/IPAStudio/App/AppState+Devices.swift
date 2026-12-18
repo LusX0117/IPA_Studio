@@ -214,8 +214,49 @@ extension AppState {
         downloadTasks[index].installStatus = .completed
         downloadTasks[index].installedAt = Date()
         installStatus = "已安装到 \(device.displayName)"
+        recordInstalledStoreVersion(for: downloadTasks[index], udid: udid)
         appendLog("安装完成：\(downloadTasks[index].app.name) · \(device.displayName)\n\(output)")
         isInstalling = false
+    }
+
+    /// 安装成功后记录该 App 对应的商店版本，供更新检查比对。
+    /// 只有从商店下载的任务才带有效 bundleID，本地 IPA 安装跳过。
+    private func recordInstalledStoreVersion(for task: DownloadTask, udid: String) {
+        let bundleID = task.app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let version = (task.version?.displayVersion ?? task.app.version)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !bundleID.isEmpty, !version.isEmpty else { return }
+        installedStoreVersions[udid, default: [:]][bundleID] = version
+        InstalledVersionStore.save(installedStoreVersions)
+        appendLog("已记录商店版本：\(bundleID) → \(version)")
+    }
+
+    /// 构造用于更新比对的应用列表。
+    /// 优先用安装时记录的商店版本，其次用本地 IPA 文件名里的版本，
+    /// 都没有才用设备读出的 CFBundleShortVersionString。
+    private func appsForUpdateCheck(_ apps: [InstalledApp], udid: String) -> [InstalledApp] {
+        let recorded = installedStoreVersions[udid] ?? [:]
+        var localVersions: [String: String] = [:]
+        for file in localFiles {
+            let version = file.versionText
+            guard !version.isEmpty, version != "—" else { continue }
+            let name = file.name.components(separatedBy: "_").first?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if !name.isEmpty, localVersions[name] == nil {
+                localVersions[name] = version
+            }
+        }
+        return apps.map { app in
+            let version = recorded[app.bundleID] ?? localVersions[app.name] ?? app.version
+            guard version != app.version else { return app }
+            return InstalledApp(
+                bundleID: app.bundleID,
+                appID: app.appID,
+                name: app.name,
+                version: version,
+                buildVersion: app.buildVersion,
+                installedAt: app.installedAt
+            )
+        }
     }
 
     /// 静默枚举 USB 有线设备；不改动 UI 状态，不弹错误提示。
@@ -312,13 +353,14 @@ extension AppState {
             await readInstalledApps(for: connected, silent: true)
             current = selectedDevice ?? snapshot
         }
-        let checkableCount = current.apps.filter { $0.canCheckUpdates }.count
+        let checkApps = appsForUpdateCheck(current.apps, udid: current.udid)
+        let checkableCount = checkApps.filter { $0.canCheckUpdates }.count
         updateCheckProgress = "正在检查更新：共 \(checkableCount) 个应用…"
         let descriptions = Dictionary(uniqueKeysWithValues: accounts.map {
             ($0.id, $0.email ?? $0.id)
         })
         let candidates = await UpdateChecker.check(
-            apps: current.apps,
+            apps: checkApps,
             accounts: accounts,
             accountDescriptions: descriptions,
             onLog: { [weak self] message in

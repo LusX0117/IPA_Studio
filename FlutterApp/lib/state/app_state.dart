@@ -24,6 +24,7 @@ import '../services/formatting.dart';
 import '../services/ipa_reader.dart';
 import '../services/ipatool_client.dart';
 import '../services/ipatool_locator.dart';
+import '../services/installed_version_store.dart';
 import '../services/platform_helper.dart';
 import '../services/secure_store.dart';
 import '../services/system_proxy.dart';
@@ -45,6 +46,7 @@ class AppState extends ChangeNotifier {
   final DeviceClient _deviceClient;
   final DeviceStore _deviceStore;
   final UpdateChecker _updateChecker;
+  final InstalledVersionStore _installedVersionStore;
 
   AppState({
     IpatoolLocator? locator,
@@ -56,6 +58,7 @@ class AppState extends ChangeNotifier {
     DeviceClient? deviceClient,
     DeviceStore? deviceStore,
     UpdateChecker? updateChecker,
+    InstalledVersionStore? installedVersionStore,
   })  : _locator = locator ?? const IpatoolLocator(),
         _secureStore = secureStore ?? const SecureStore(),
         _systemProxy = systemProxy ?? const SystemProxy(),
@@ -65,6 +68,7 @@ class AppState extends ChangeNotifier {
         _deviceClient = deviceClient ?? const DeviceClient(),
         _deviceStore = deviceStore ?? const DeviceStore(),
         _updateChecker = updateChecker ?? UpdateChecker(),
+        _installedVersionStore = installedVersionStore ?? const InstalledVersionStore(),
         settings = AppSettings(outputDirectory: '') {
     _sizeCache = <int, int>{};
   }
@@ -114,6 +118,8 @@ class AppState extends ChangeNotifier {
   List<UpdateCandidate> updateCandidates = [];
   Set<String> selectedUpdateIds = <String>{};
   String updateCheckProgress = '';
+  /// 每台设备已通过本应用安装的 App 对应的商店版本：{udid: {bundleId: 商店版本}}。
+  Map<String, Map<String, String>> installedStoreVersions = {};
 
   // 有线安装状态（安装串行执行，状态同时记录在各自任务上）
   bool isInstalling = false;
@@ -208,6 +214,7 @@ class AppState extends ChangeNotifier {
   DeviceClient get devices => _deviceClient;
   DeviceStore get deviceStorage => _deviceStore;
   UpdateChecker get checker => _updateChecker;
+  InstalledVersionStore get installedVersionStorage => _installedVersionStore;
   AccountProfile? profileFor(String? id) =>
       id == null ? null : _profileById(id);
   String? homeForFolder(String folder) => _homePathFor(folder);
@@ -244,6 +251,7 @@ class AppState extends ChangeNotifier {
       await checkAuth();
       refreshLocalFiles(notify: false);
       await loadDeviceSnapshots();
+      installedStoreVersions = await _installedVersionStore.load();
     } catch (error) {
       errorMessage = '初始化失败：$error';
       isCheckingAuth = false;

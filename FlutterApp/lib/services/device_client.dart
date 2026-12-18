@@ -212,38 +212,56 @@ class DeviceClient {
       if (version.isEmpty) version = _text(record, 'CFBundleVersion').trim();
       var name = _text(record, 'CFBundleDisplayName').trim();
       if (name.isEmpty) name = bundleId;
+      final metadata = _metadata(record);
       apps.add(InstalledApp(
         bundleId: bundleId,
-        appId: _itemId(record),
+        appId: _metadataId(metadata),
         name: name,
         version: version,
+        buildVersion: _text(record, 'CFBundleVersion').trim(),
+        installedAt: _installTime(metadata),
       ));
     }
     return apps;
   }
 
-  /// 从 iTunesMetadata（<data> base64 的 binary plist，或 <dict>）中提取 itemId。
-  String _itemId(Map<String, _PlistValue> record) {
+  /// 解析 iTunesMetadata（<data> base64 的 binary plist，或 <dict>）。
+  Map<String, dynamic> _metadata(Map<String, _PlistValue> record) {
     final metadata = record['iTunesMetadata'];
-    if (metadata == null) return '';
+    if (metadata == null) return const {};
     if (metadata.dict != null) {
-      final id = _text(metadata.dict!, 'itemId').trim();
-      if (RegExp(r'^\d{6,}$').hasMatch(id)) return id;
+      return metadata.dict!.map(
+        (key, value) => MapEntry(key, value.text),
+      );
     }
-    if (metadata.text.isNotEmpty) {
-      try {
-        final bytes = base64.decode(metadata.text.replaceAll(RegExp(r'\s'), ''));
-        final map = PlistParser().parseBytes(bytes);
-        final raw = map['itemId']?.toString() ?? '';
-        if (RegExp(r'^\d{6,}$').hasMatch(raw)) return raw;
-      } catch (_) {
-        // XML 形式的 iTunesMetadata 由正则兜底。
-        final match = RegExp(r'<key>itemId</key>\s*<integer>(\d+)</integer>')
-            .firstMatch(metadata.text);
-        if (match != null) return match.group(1) ?? '';
-      }
+    if (metadata.text.isEmpty) return const {};
+    try {
+      final bytes = base64.decode(metadata.text.replaceAll(RegExp(r'\s'), ''));
+      final map = PlistParser().parseBytes(bytes);
+      if (map is Map<String, dynamic>) return map;
+    } catch (_) {
+      // XML 形式交给下面的正则兜底。
     }
+    return const {};
+  }
+
+  /// 从 iTunesMetadata 提取 App Store 的 numeric id。
+  String _metadataId(Map<String, dynamic> metadata) {
+    final raw = metadata['itemId']?.toString() ?? '';
+    if (RegExp(r'^\d{6,}$').hasMatch(raw)) return raw;
     return '';
+  }
+
+  /// 从 storeCohort 里解析安装时间，如 `date=1797576711000`（毫秒时间戳）。
+  DateTime? _installTime(Map<String, dynamic> metadata) {
+    final cohort = metadata['storeCohort']?.toString() ?? '';
+    final match = RegExp(r'date=(\d{10,13})').firstMatch(cohort);
+    if (match == null) return null;
+    var value = int.tryParse(match.group(1) ?? '');
+    if (value == null) return null;
+    // 13 位为毫秒，10 位为秒。
+    if (value >= 100000000000) value = value ~/ 1000;
+    return DateTime.fromMillisecondsSinceEpoch(value * 1000);
   }
 
   String _text(Map<String, _PlistValue> record, String key) =>

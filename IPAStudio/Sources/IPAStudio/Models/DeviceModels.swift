@@ -8,6 +8,11 @@ struct InstalledApp: Codable, Identifiable, Hashable {
     let name: String
     /// CFBundleShortVersionString，缺失时回退 CFBundleVersion。
     let version: String
+    /// CFBundleVersion（build 号）。部分 App 的商店版本对应的是这个字段，
+    /// 如夸克网盘商店 10.23.5.1100、short 10.23.5、build 10.23.5.1100。
+    let buildVersion: String
+    /// 从 iTunesMetadata 的 storeCohort 解析出的安装时间，用于比对版本发布时间。
+    let installedAt: Date?
 
     var id: String { bundleID.isEmpty ? name : bundleID }
     var canCheckUpdates: Bool { !appID.isEmpty }

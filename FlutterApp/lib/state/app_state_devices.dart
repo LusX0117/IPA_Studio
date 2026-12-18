@@ -154,6 +154,7 @@ extension AppStateDevices on AppState {
       task.installStatus = InstallStatus.completed;
       task.installedAt = DateTime.now();
       installStatus = '已安装到 ${device.displayName}';
+      await _recordInstalledStoreVersion(task, device.udid);
       appendLog('安装完成：${task.app.name} · ${device.displayName}\n$output');
     } else {
       task.installStatus = InstallStatus.failed;
@@ -168,6 +169,63 @@ extension AppStateDevices on AppState {
   }
 
   String _short(String udid) => udid.length > 12 ? udid.substring(0, 12) : udid;
+
+  /// 安装成功后记录该 App 对应的商店版本，供更新检查比对。
+  /// 只有从商店下载的任务才带有效 bundleId，本地 IPA 安装跳过。
+  Future<void> _recordInstalledStoreVersion(
+    DownloadTask task,
+    String udid,
+  ) async {
+    final bundleId = task.app.bundleId.trim();
+    final version = task.version?.displayVersion.trim() ??
+        task.app.version.trim();
+    if (bundleId.isEmpty ||
+        version.isEmpty ||
+        version == StoreApp.placeholderVersion) {
+      return;
+    }
+    final byBundle = Map<String, String>.from(installedStoreVersions[udid] ?? {});
+    byBundle[bundleId] = version;
+    installedStoreVersions[udid] = byBundle;
+    await installedVersionStorage.save(installedStoreVersions);
+    appendLog('已记录商店版本：$bundleId → $version');
+  }
+
+  /// 构造用于更新比对的应用列表。
+  /// 优先用安装时记录的商店版本，其次用本地 IPA 文件名里的版本，
+  /// 都没有才用设备读出的 CFBundleShortVersionString。
+  List<InstalledApp> _appsForUpdateCheck(
+    List<InstalledApp> apps,
+    String udid,
+  ) {
+    final recorded = installedStoreVersions[udid] ?? const <String, String>{};
+
+    // 本地 IPA 文件名：`应用名_版本_...`，按应用名兜底匹配。
+    final localVersions = <String, String>{};
+    for (final file in localFiles) {
+      final version = file.versionText;
+      if (version.isEmpty || version == '—') continue;
+      final name = file.name.split('_').first.trim();
+      if (name.isNotEmpty && !localVersions.containsKey(name)) {
+        localVersions[name] = version;
+      }
+    }
+
+    return apps.map((app) {
+      var version = recorded[app.bundleId];
+      version ??= localVersions[app.name];
+      version ??= app.version;
+      if (version == app.version) return app;
+      return InstalledApp(
+        bundleId: app.bundleId,
+        appId: app.appId,
+        name: app.name,
+        version: version,
+        buildVersion: app.buildVersion,
+        installedAt: app.installedAt,
+      );
+    }).toList();
+  }
 
   /// 静默读取当前 USB 有线设备列表。不改动 UI 状态，不弹错误提示。
   Future<List<ConnectedDevice>> _wiredDevices() async {
@@ -403,12 +461,13 @@ extension AppStateDevices on AppState {
         await readInstalledApps(connected, silent: true);
         current = selectedDevice ?? snapshot;
       }
+      final checkApps = _appsForUpdateCheck(current.apps, current.udid);
       final checkableCount =
-          current.apps.where((app) => app.canCheckUpdates).length;
+          checkApps.where((app) => app.canCheckUpdates).length;
       updateCheckProgress = '正在检查更新：共 $checkableCount 个应用…';
       notifyListeners();
       final candidates = await checker.check(
-        apps: current.apps,
+        apps: checkApps,
         accounts: accounts,
         accountDescription: (id) => profileFor(id)?.email ?? id,
         onLog: (message) {

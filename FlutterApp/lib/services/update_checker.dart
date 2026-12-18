@@ -8,6 +8,37 @@ import '../models/account_profile.dart';
 import '../models/device_models.dart';
 import 'system_proxy.dart';
 
+/// 判断商店版本 latest 是否比设备上已装版本更新。
+///
+/// 部分 App 的商店对外版本与包内 CFBundleShortVersionString 编号体系不同
+/// （如夸克网盘商店 10.23.5.1100、short 10.23.5、build 10.23.5.1100），
+/// 仅比 short 会误报；因此 build 号形如语义版本（带点号分段，如 10.23.5.1100）
+/// 时也参与比对，任一字段已覆盖商店版本即视为已最新。
+/// 纯数字 build（如 758、202612162205）编号体系与商店版本无关，不参与比对。
+bool isUpdateAvailable({
+  required String latest,
+  required String installedVersion,
+  String buildVersion = '',
+  DateTime? installedAt,
+  DateTime? releasedAt,
+}) {
+  if (latest.trim().isEmpty) return false;
+  if (compareVersions(latest, installedVersion) <= 0) return false;
+  final build = buildVersion.trim();
+  if (build.isNotEmpty &&
+      build.contains('.') &&
+      compareVersions(latest, build) <= 0) {
+    return false;
+  }
+  // 安装时间不早于当前商店版本发布时间，说明装的就是当前版本，
+  // 版本号体系不同也不应误报（如 Notion 商店 1.7.361、包内 0.4.2435）。
+  if (installedAt != null && releasedAt != null &&
+      !installedAt.isBefore(releasedAt)) {
+    return false;
+  }
+  return true;
+}
+
 /// 版本号比较：把数字段拆开逐位比较，非数字段按字符串比较。
 /// 返回 1 表示 a 新，-1 表示 b 新，0 表示相同。
 int compareVersions(String a, String b) {
@@ -38,11 +69,13 @@ List<String> _segments(String version) {
   return normalized.split('.').where((part) => part.isNotEmpty).toList();
 }
 
-/// 检查结果：某应用在某账号区服下的最新版本。
-class LatestVersionResult {
+/// App Store 查询到的版本信息。
+class StoreVersionInfo {
   final String version;
+  /// 当前版本发布日期（currentVersionReleaseDate）。
+  final DateTime? releaseDate;
 
-  const LatestVersionResult(this.version);
+  const StoreVersionInfo({required this.version, this.releaseDate});
 }
 
 /// 通过 iTunes lookup 按区服查询 App Store 当前版本，并跨账号轮询。
@@ -52,8 +85,8 @@ class UpdateChecker {
   const UpdateChecker({SystemProxy systemProxy = const SystemProxy()})
       : _systemProxy = systemProxy;
 
-  /// 查询单个 app 在指定区服的最新版本号；查不到返回 null。
-  Future<String?> lookupVersion({
+  /// 查询单个 app 在指定区服的最新版本与发布日期；查不到返回 null。
+  Future<StoreVersionInfo?> lookupVersion({
     required String appId,
     required String storefront,
   }) async {
@@ -74,7 +107,13 @@ class UpdateChecker {
         final first = results.first;
         if (first is! Map<String, dynamic>) return null;
         final version = first['version']?.toString() ?? '';
-        return version.isEmpty ? null : version;
+        if (version.isEmpty) return null;
+        return StoreVersionInfo(
+          version: version,
+          releaseDate: DateTime.tryParse(
+            first['currentVersionReleaseDate']?.toString() ?? '',
+          ),
+        );
       } finally {
         client.close();
       }
@@ -112,18 +151,24 @@ class UpdateChecker {
       final app = checkable[index];
       onLog?.call('检查更新 ${index + 1}/${checkable.length}：${app.name}');
       for (final account in available) {
-        final latest = await lookupVersion(
+        final info = await lookupVersion(
           appId: app.appId,
           storefront: account.storefront!,
         );
-        if (latest == null) continue;
-        if (compareVersions(latest, app.version) > 0) {
+        if (info == null) continue;
+        if (isUpdateAvailable(
+          latest: info.version,
+          installedVersion: app.version,
+          buildVersion: app.buildVersion,
+          installedAt: app.installedAt,
+          releasedAt: info.releaseDate,
+        )) {
           candidates.add(UpdateCandidate(
             appId: app.appId,
             bundleId: app.bundleId,
             name: app.name,
             installedVersion: app.version,
-            latestVersion: latest,
+            latestVersion: info.version,
             accountId: account.id,
             accountDescription: accountDescription(account.id),
             storefront: account.storefront!,

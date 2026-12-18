@@ -103,11 +103,14 @@ enum DeviceClient {
             if version.isEmpty { version = entry["CFBundleVersion"] as? String ?? "" }
             var name = entry["CFBundleDisplayName"] as? String ?? ""
             if name.isEmpty { name = bundleID }
+            let metadata = metadataDictionary(from: entry["iTunesMetadata"])
             return InstalledApp(
                 bundleID: bundleID,
-                appID: itemID(from: entry["iTunesMetadata"]) ?? "",
+                appID: itemID(from: metadata),
                 name: name,
-                version: version
+                version: version,
+                buildVersion: entry["CFBundleVersion"] as? String ?? "",
+                installedAt: installTime(from: metadata)
             )
         }
     }
@@ -136,22 +139,32 @@ enum DeviceClient {
         })
     }
 
-    private static func itemID(from metadata: Any?) -> String? {
-        var dict: [String: Any]?
+    private static func metadataDictionary(from metadata: Any?) -> [String: Any] {
         if let data = metadata as? Data,
            let parsed = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] {
-            dict = parsed
-        } else if let direct = metadata as? [String: Any] {
-            dict = direct
+            return parsed
         }
-        guard let dict else { return nil }
+        if let direct = metadata as? [String: Any] { return direct }
+        return [:]
+    }
+
+    private static func itemID(from metadata: [String: Any]) -> String {
         let raw: String
-        if let number = dict["itemId"] as? NSNumber {
+        if let number = metadata["itemId"] as? NSNumber {
             raw = number.stringValue
         } else {
-            raw = dict["itemId"] as? String ?? ""
+            raw = metadata["itemId"] as? String ?? ""
         }
-        return raw.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil ? raw : nil
+        return raw.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil ? raw : ""
+    }
+
+    /// 从 storeCohort 里解析安装时间，如 `date=1797576711000`（毫秒时间戳）。
+    private static func installTime(from metadata: [String: Any]) -> Date? {
+        let cohort = metadata["storeCohort"] as? String ?? ""
+        guard let range = cohort.range(of: #"date=(\d{10,13})"#, options: .regularExpression),
+              let value = Int(cohort[range].dropFirst(5)) else { return nil }
+        let seconds = value >= 100_000_000_000 ? value / 1000 : value
+        return Date(timeIntervalSince1970: TimeInterval(seconds))
     }
 
     private static func run(

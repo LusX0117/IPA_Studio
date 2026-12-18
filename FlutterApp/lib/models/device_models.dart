@@ -6,12 +6,19 @@ class InstalledApp {
   final String name;
   /// CFBundleShortVersionString，缺失时回退到 CFBundleVersion。
   final String version;
+  /// CFBundleVersion（build 号）。部分 App 的商店版本对应的是这个字段，
+  /// 如夸克网盘商店 10.23.5.1100、short 10.23.5、build 10.23.5.1100。
+  final String buildVersion;
+  /// 从 iTunesMetadata 的 storeCohort 解析出的安装时间，用于比对版本发布时间。
+  final DateTime? installedAt;
 
   const InstalledApp({
     required this.bundleId,
     required this.appId,
     required this.name,
     required this.version,
+    this.buildVersion = '',
+    this.installedAt,
   });
 
   bool get canCheckUpdates => appId.isNotEmpty;
@@ -21,6 +28,8 @@ class InstalledApp {
         'appId': appId,
         'name': name,
         'version': version,
+        'buildVersion': buildVersion,
+        'installedAt': installedAt?.toIso8601String(),
       };
 
   factory InstalledApp.fromJson(Map<String, dynamic> json) => InstalledApp(
@@ -28,6 +37,10 @@ class InstalledApp {
         appId: (json['appId'] ?? '').toString(),
         name: (json['name'] ?? '').toString(),
         version: (json['version'] ?? '').toString(),
+        buildVersion: (json['buildVersion'] ?? '').toString(),
+        installedAt: json['installedAt'] is String
+            ? DateTime.tryParse(json['installedAt'] as String)
+            : null,
       );
 }
 
