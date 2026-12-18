@@ -5,7 +5,21 @@ struct AccountBar: View {
     @ObservedObject var state: AppState
 
     var body: some View {
-        HStack(spacing: 12) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                accountContent
+            }
+            HStack(spacing: 10) {
+                compactAccountContent
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 13)
+        .appCard()
+    }
+
+    @ViewBuilder
+    private var accountContent: some View {
             if state.isCheckingAuth {
                 ProgressView().controlSize(.small)
                 Text("正在检查 Apple 账号登录状态…")
@@ -70,10 +84,53 @@ struct AccountBar: View {
                     .help("切换账号")
                 }
             }
+    }
+
+    @ViewBuilder
+    private var compactAccountContent: some View {
+        if state.isCheckingAuth {
+            ProgressView().controlSize(.small)
+            Text("正在检查登录状态…")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        } else if let account = state.account {
+            accountMenu(account: account)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(account.displayName)
+                    .font(.subheadline.weight(.semibold))
+                    .lineLimit(1)
+                Text(account.email ?? "Apple 账号已连接")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                state.showAccountManager = true
+            } label: {
+                Image(systemName: "person.2")
+            }
+            .controlSize(.small)
+            .help("管理 / 切换账号")
+        } else {
+            AccountAvatar(name: "?", inactive: true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("尚未登录")
+                    .font(.subheadline.weight(.semibold))
+                Text("登录后即可搜索")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button {
+                state.showLogin = true
+            } label: {
+                Text("登录")
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.small)
+            .tint(AppTheme.brandStart)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 13)
-        .appCard()
     }
 
     /// 点击头像弹出账号切换菜单。

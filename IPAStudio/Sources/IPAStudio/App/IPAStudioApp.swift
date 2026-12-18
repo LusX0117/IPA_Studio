@@ -7,5 +7,6 @@ struct IPAStudioApp: App {
             ContentView()
         }
         .windowStyle(.titleBar)
+        .defaultSize(width: 1180, height: 760)
     }
 }

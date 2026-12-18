@@ -50,37 +50,56 @@ class _SearchPageState extends State<SearchPage> {
                 icon: Icons.search_rounded,
               ),
               const SizedBox(height: 18),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (value) => state.searchText = value,
-                      onSubmitted: (_) => state.search(),
-                      decoration: InputDecoration(
-                        hintText: '应用名称、App Store 链接或 App ID（多个用逗号分隔）',
-                        prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                        suffixIcon: _searchController.text.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: '清空',
-                                icon: const Icon(Icons.close_rounded, size: 16),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  state.searchText = '';
-                                  setState(() {});
-                                },
-                              ),
-                      ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final searchField = TextField(
+                    controller: _searchController,
+                    onChanged: (value) => state.searchText = value,
+                    onSubmitted: (_) => state.search(),
+                    decoration: InputDecoration(
+                      hintText: '应用名称、链接或 App ID（多个用逗号分隔）',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                      suffixIcon: _searchController.text.isEmpty
+                          ? null
+                          : IconButton(
+                              tooltip: '清空',
+                              icon: const Icon(Icons.close_rounded, size: 16),
+                              onPressed: () {
+                                _searchController.clear();
+                                state.searchText = '';
+                                setState(() {});
+                              },
+                            ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  FilledButton.icon(
+                  );
+                  final searchButton = FilledButton.icon(
                     onPressed: state.isBusy ? null : () => state.search(),
                     icon: const Icon(Icons.search_rounded, size: 16),
                     label: const Text('搜索'),
-                  ),
-                ],
+                  );
+
+                  if (constraints.maxWidth < 520) {
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        searchField,
+                        const SizedBox(height: 10),
+                        SizedBox(
+                          height: 40,
+                          child: searchButton,
+                        ),
+                      ],
+                    );
+                  }
+
+                  return Row(
+                    children: [
+                      Expanded(child: searchField),
+                      const SizedBox(width: 12),
+                      searchButton,
+                    ],
+                  );
+                },
               ),
             ],
           ),
@@ -149,37 +168,38 @@ class _SearchPageState extends State<SearchPage> {
                     .withOpacity(0.5),
               ),
             ),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10,
+              runSpacing: 8,
               children: [
-                InfoTag(
-                  icon: Icons.checklist_rounded,
-                  text: '已选 ${state.selectedIds.length} 个',
-                ),
-                const SizedBox(width: 10),
-                FilledButton.icon(
-                  onPressed: state.selectedIds.isEmpty ||
-                          state.account == null ||
-                          state.isBusy
-                      ? null
-                      : () => state.startDownloadSelected(),
-                  icon: const Icon(Icons.download_rounded, size: 16),
-                  label: const Text('下载选中最新版'),
-                ),
-                const SizedBox(width: 8),
-                OutlinedButton(
-                  onPressed: state.selectedIds.isEmpty
-                      ? null
-                      : () => state.clearSelection(),
-                  child: const Text('清空选择'),
-                ),
-                const Spacer(),
-                Text(
-                  '共 ${state.results.length} 个结果',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
-                  ),
-                ),
+                    InfoTag(
+                      icon: Icons.checklist_rounded,
+                      text: '已选 ${state.selectedIds.length} 个',
+                    ),
+                    FilledButton.icon(
+                      onPressed: state.selectedIds.isEmpty ||
+                              state.account == null ||
+                              state.isBusy
+                          ? null
+                          : () => state.startDownloadSelected(),
+                      icon: const Icon(Icons.download_rounded, size: 16),
+                      label: const Text('下载选中最新版'),
+                    ),
+                    OutlinedButton(
+                      onPressed: state.selectedIds.isEmpty
+                          ? null
+                          : () => state.clearSelection(),
+                      child: const Text('清空选择'),
+                    ),
+                    Text(
+                      '共 ${state.results.length} 个结果',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
               ],
             ),
           ),
@@ -215,72 +235,109 @@ class _AppCard extends StatelessWidget {
     final bundleId = app.bundleId;
     final version = app.version;
 
+    final details = Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        InfoTag(
+          icon: Icons.numbers,
+          text: 'ID $appId',
+          color: scheme.onSurfaceVariant,
+        ),
+        if (bundleId.isNotEmpty)
+          InfoTag(
+            icon: Icons.badge_outlined,
+            text: bundleId,
+            color: scheme.onSurfaceVariant,
+          ),
+      ],
+    );
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        child: Row(
-          children: [
-            Checkbox(
-              value: selected,
-              onChanged: onToggle,
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            ),
-            AppIconTile(name: name, seed: appId, size: 42),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 7),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 600;
+            final appIdentity = Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Checkbox(
+                  value: selected,
+                  onChanged: onToggle,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                AppIconTile(name: name, seed: appId, size: 42),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      InfoTag(
-                        icon: Icons.numbers,
-                        text: 'ID $appId',
-                        color: scheme.onSurfaceVariant,
-                      ),
-                      if (bundleId.isNotEmpty)
-                        InfoTag(
-                          icon: Icons.badge_outlined,
-                          text: bundleId,
-                          color: scheme.onSurfaceVariant,
+                      Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
                         ),
+                      ),
+                      const SizedBox(height: 7),
+                      details,
                     ],
                   ),
-                ],
+                ),
+              ],
+            );
+
+            final actions = [
+              InfoTag(
+                icon: Icons.label_outlined,
+                text: version.isEmpty ? '—' : version,
+                color: AppPalette.cyan,
               ),
-            ),
-            const SizedBox(width: 12),
-            InfoTag(
-              icon: Icons.label_outlined,
-              text: version.isEmpty ? '—' : version,
-              color: AppPalette.cyan,
-            ),
-            const SizedBox(width: 14),
-            OutlinedButton.icon(
-              onPressed: onVersions,
-              icon: const Icon(Icons.history_rounded, size: 15),
-              label: const Text('选版本'),
-            ),
-            const SizedBox(width: 8),
-            FilledButton.icon(
-              onPressed: canDownload ? onDownload : null,
-              icon: const Icon(Icons.download_rounded, size: 15),
-              label: const Text('下载'),
-            ),
-          ],
+              OutlinedButton.icon(
+                onPressed: onVersions,
+                icon: const Icon(Icons.history_rounded, size: 15),
+                label: const Text('选版本'),
+              ),
+              FilledButton.icon(
+                onPressed: canDownload ? onDownload : null,
+                icon: const Icon(Icons.download_rounded, size: 15),
+                label: const Text('下载'),
+              ),
+            ];
+
+            if (compact) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  appIdentity,
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: actions,
+                  ),
+                ],
+              );
+            }
+
+            return Row(
+              children: [
+                Expanded(child: appIdentity),
+                const SizedBox(width: 12),
+                ...[
+                  actions[0],
+                  const SizedBox(width: 14),
+                  actions[1],
+                  const SizedBox(width: 8),
+                  actions[2],
+                ],
+              ],
+            );
+          },
         ),
       ),
     );
