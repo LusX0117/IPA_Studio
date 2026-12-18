@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../models/app_settings.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'dependency_dialog.dart';
 import 'ui_kit.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -197,6 +198,7 @@ class SettingsPage extends StatelessWidget {
                 style: TextStyle(fontSize: 12),
               ),
             ),
+            _DependencyStatusRow(),
           ],
         ),
         const SizedBox(height: 16),
@@ -256,6 +258,96 @@ class SettingsPage extends StatelessWidget {
           ],
         ),
       ],
+    );
+  }
+}
+
+class _DependencyStatusRow extends StatefulWidget {
+  const _DependencyStatusRow();
+
+  @override
+  State<_DependencyStatusRow> createState() => _DependencyStatusRowState();
+}
+
+class _DependencyStatusRowState extends State<_DependencyStatusRow> {
+  bool _checking = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
+    final status = state.dependencyStatus;
+    final ready = status?.allReady ?? false;
+    final label = status == null
+        ? '未检测'
+        : ready
+            ? '已就绪'
+            : '缺少依赖';
+    final color = status == null
+        ? scheme.onSurfaceVariant
+        : ready
+            ? AppPalette.success
+            : AppPalette.danger;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 96,
+                child: Text(
+                  '有线安装依赖',
+                  style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+                ),
+              ),
+              Expanded(
+                child: Text(
+                  label,
+                  style: TextStyle(fontSize: 12, color: color, fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+          if (status != null && !ready)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 96),
+              child: Text(
+                status.detail.isNotEmpty
+                    ? status.detail
+                    : '缺少 iTunes / Apple Mobile Device Support',
+                style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+            ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: _checking
+                    ? null
+                    : () async {
+                        setState(() => _checking = true);
+                        await state.refreshDependencyStatus();
+                        if (mounted) setState(() => _checking = false);
+                      },
+                icon: Icon(
+                  _checking ? Icons.hourglass_top_rounded : Icons.refresh_rounded,
+                  size: 15,
+                ),
+                label: Text(_checking ? '检测中…' : '重新检测'),
+              ),
+              const SizedBox(width: 10),
+              TextButton.icon(
+                onPressed: () => showDependencyDialog(context),
+                icon: const Icon(Icons.help_outline_rounded, size: 15),
+                label: const Text('查看说明'),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -158,7 +158,7 @@ extension AppStateDevices on AppState {
       appendLog('安装完成：${task.app.name} · ${device.displayName}\n$output');
     } else {
       task.installStatus = InstallStatus.failed;
-      task.installError = output.isEmpty ? '退出码 ${result.exitCode}' : output;
+      task.installError = _installErrorText(result.exitCode, output);
       installStatus = '安装失败 · ${device.displayName}';
       if (!task.installSilent) errorMessage = '安装失败：${task.installError}';
       appendLog('安装失败：${task.app.name} · ${device.displayName} · ${task.installError}');
@@ -169,6 +169,26 @@ extension AppStateDevices on AppState {
   }
 
   String _short(String udid) => udid.length > 12 ? udid.substring(0, 12) : udid;
+
+  /// 把安装失败的原始输出转成可操作的说明。
+  String _installErrorText(int exitCode, String output) {
+    final status = dependencyStatus;
+    if (status != null && !status.allReady) {
+      final missing = <String>[];
+      if (!status.toolsReady) missing.add('内置设备工具');
+      if (!status.appleServiceReady) missing.add('iTunes / Apple Mobile Device Support');
+      if (missing.isNotEmpty) {
+        return '缺少依赖：${missing.join('、')}。请在「设置 → 运行环境」查看并安装后重试。';
+      }
+    }
+    if (exitCode == 124) {
+      return '安装超时。请确认手机已解锁并信任此电脑、数据线连接稳定，然后重试。';
+    }
+    if (output == '无法启动安装工具') {
+      return '无法启动安装工具。请确认已安装 iTunes，并在「设置 → 运行环境」重新检测依赖。';
+    }
+    return output.isEmpty ? '退出码 $exitCode' : output;
+  }
 
   /// 安装成功后记录该 App 对应的商店版本，供更新检查比对。
   /// 只有从商店下载的任务才带有效 bundleId，本地 IPA 安装跳过。

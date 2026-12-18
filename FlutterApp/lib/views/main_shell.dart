@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
+import 'dependency_dialog.dart';
 import 'devices_page.dart';
 import 'downloads_page.dart';
 import 'files_page.dart';
@@ -23,6 +24,7 @@ class _MainShellState extends State<MainShell> {
   String? _lastError;
   bool _twoFactorShown = false;
   bool _retryAccountShown = false;
+  bool _dependencyShown = false;
 
   static const _navItems = [
     (icon: Icons.search_rounded, label: '搜索与下载'),
@@ -48,6 +50,7 @@ class _MainShellState extends State<MainShell> {
     _handleError(state.errorMessage);
     _handleTwoFactor(state.twoFactorRequired);
     _handleRetryAccount(state);
+    _handleDependencySetup(state);
 
     final page = switch (_index) {
       1 => const DownloadsPage(),
@@ -224,6 +227,16 @@ class _MainShellState extends State<MainShell> {
           ),
         );
       context.read<AppState>().clearError();
+    });
+  }
+
+  void _handleDependencySetup(AppState state) {
+    if (!state.showDependencySetup || _dependencyShown) return;
+    _dependencyShown = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showDependencyDialog(context);
+      state.dismissDependencySetup();
     });
   }
 

@@ -18,6 +18,7 @@ import '../models/store_app.dart';
 import '../models/version_option.dart';
 import '../services/account_store.dart';
 import '../services/app_catalog.dart';
+import '../services/dependency_checker.dart';
 import '../services/device_client.dart';
 import '../services/device_store.dart';
 import '../services/formatting.dart';
@@ -33,6 +34,7 @@ import 'app_state_devices.dart';
 
 class AppState extends ChangeNotifier {
   static const _settingsKey = 'ipa.settings';
+  static const _depsCheckedKey = 'ipa.dependencies.checked';
   static const _maxLogLines = 200;
   static const _maxVersionCount = 20;
   static const _maxConcurrentMetadataRequests = 4;
@@ -47,6 +49,7 @@ class AppState extends ChangeNotifier {
   final DeviceStore _deviceStore;
   final UpdateChecker _updateChecker;
   final InstalledVersionStore _installedVersionStore;
+  DependencyChecker? _dependencyChecker;
 
   AppState({
     IpatoolLocator? locator,
@@ -120,6 +123,15 @@ class AppState extends ChangeNotifier {
   String updateCheckProgress = '';
   /// 每台设备已通过本应用安装的 App 对应的商店版本：{udid: {bundleId: 商店版本}}。
   Map<String, Map<String, String>> installedStoreVersions = {};
+
+  // Windows 依赖状态
+  /// 依赖检测结果，null 表示尚未检测。
+  DependencyStatus? dependencyStatus;
+  /// 是否检测过（用 SharedPreferences 记录，仅首次启动自动弹窗）。
+  bool get dependenciesChecked => _dependenciesChecked;
+  bool _dependenciesChecked = false;
+  /// 首次启动发现缺依赖时置 true，用于触发引导弹窗。
+  bool showDependencySetup = false;
 
   // 有线安装状态（安装串行执行，状态同时记录在各自任务上）
   bool isInstalling = false;
@@ -215,6 +227,7 @@ class AppState extends ChangeNotifier {
   DeviceStore get deviceStorage => _deviceStore;
   UpdateChecker get checker => _updateChecker;
   InstalledVersionStore get installedVersionStorage => _installedVersionStore;
+  DependencyChecker? get dependencyChecker => _dependencyChecker;
   AccountProfile? profileFor(String? id) =>
       id == null ? null : _profileById(id);
   String? homeForFolder(String folder) => _homePathFor(folder);
@@ -222,6 +235,7 @@ class AppState extends ChangeNotifier {
   Future<void> initialize() async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      _dependenciesChecked = prefs.getBool(_depsCheckedKey) ?? false;
       final raw = prefs.getString(_settingsKey);
       final loaded = raw == null ? null : AppSettings.deserialize(raw);
       settings = loaded ?? await _defaultSettings();
@@ -252,6 +266,11 @@ class AppState extends ChangeNotifier {
       refreshLocalFiles(notify: false);
       await loadDeviceSnapshots();
       installedStoreVersions = await _installedVersionStore.load();
+      _dependencyChecker = DependencyChecker(
+        devices: _deviceClient,
+        enginePath: enginePath,
+      );
+      await refreshDependencyStatus(showFirstRunPrompt: true);
     } catch (error) {
       errorMessage = '初始化失败：$error';
       isCheckingAuth = false;
@@ -275,6 +294,32 @@ class AppState extends ChangeNotifier {
   Future<void> _saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_settingsKey, settings.serialize());
+  }
+
+  /// 重新检测 Windows 依赖。首次运行且缺依赖时弹出引导。
+  Future<DependencyStatus?> refreshDependencyStatus({
+    bool showFirstRunPrompt = false,
+  }) async {
+    final checker = _dependencyChecker;
+    if (checker == null) return null;
+    dependencyStatus = await checker.check();
+    if (showFirstRunPrompt && !_dependenciesChecked) {
+      _dependenciesChecked = true;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_depsCheckedKey, true);
+      if (!dependencyStatus!.allReady) showDependencySetup = true;
+    }
+    notifyListeners();
+    return dependencyStatus;
+  }
+
+  void dismissDependencySetup() {
+    showDependencySetup = false;
+    notifyListeners();
+  }
+
+  Future<void> openDependencyGuide() async {
+    await _dependencyChecker?.openInstallGuide();
   }
 
   void appendLog(String message) {
