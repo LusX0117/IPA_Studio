@@ -189,6 +189,7 @@ class _MainShellState extends State<MainShell> {
                 ],
               ),
             ),
+            ),
               Expanded(child: page),
             ],
           );
