@@ -3,8 +3,11 @@ import SwiftUI
 @MainActor
 struct FilesView: View {
     @ObservedObject var state: AppState
-    @State private var fileToDelete: IPAFile?
-    @State private var fileToInstall: IPAFile?
+    @State private var selectedPaths: Set<String> = []
+
+    private var selectedFiles: [IPAFile] {
+        state.localFiles.filter { selectedPaths.contains($0.id) }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -37,6 +40,40 @@ struct FilesView: View {
                     }
                     .controlSize(.small)
                 }
+
+                HStack(spacing: 10) {
+                    Button("全选") {
+                        selectedPaths.formUnion(state.localFiles.map { $0.id })
+                    }
+                    .controlSize(.small)
+                    .disabled(state.localFiles.isEmpty)
+                    Button("取消全选") { selectedPaths.removeAll() }
+                        .controlSize(.small)
+                    Text("已选 \(selectedFiles.count)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    Button {
+                        let chosen = selectedFiles
+                        Task { await state.installLocalFiles(chosen) }
+                        selectedPaths.removeAll()
+                    } label: {
+                        Label("批量安装", systemImage: "iphone.and.arrow.forward")
+                    }
+                    .controlSize(.small)
+                    .disabled(selectedFiles.isEmpty)
+
+                    Button {
+                        state.deleteLocalFiles(selectedFiles)
+                        selectedPaths.removeAll()
+                    } label: {
+                        Label("批量删除", systemImage: "trash")
+                    }
+                    .controlSize(.small)
+                    .disabled(selectedFiles.isEmpty)
+                }
             }
             .padding(AppTheme.padLarge)
 
@@ -54,11 +91,21 @@ struct FilesView: View {
                         ForEach(state.localFiles) { file in
                             FileRow(
                                 file: file,
+                                selected: selectedPaths.contains(file.id),
+                                onToggle: { value in
+                                    if value {
+                                        selectedPaths.insert(file.id)
+                                    } else {
+                                        selectedPaths.remove(file.id)
+                                    }
+                                },
                                 onAirDrop: { state.shareViaAirDrop(file) },
                                 onShare: { state.shareViaSystemPicker(file) },
                                 onReveal: { state.revealInFinder(file) },
-                                onInstall: { fileToInstall = file },
-                                onDelete: { fileToDelete = file }
+                                onInstall: {
+                                    Task { await state.installLocalFile(file) }
+                                },
+                                onDelete: { state.deleteLocalFile(file) }
                             )
                         }
                     }
@@ -71,27 +118,12 @@ struct FilesView: View {
             }
         }
         .background(AppTheme.canvas)
-        .sheet(item: $fileToInstall) { file in
-            InstallDeviceSheet(state: state, fileURL: file.url, title: file.name)
-        }
-        .alert("删除 IPA", isPresented: Binding(
-            get: { fileToDelete != nil },
-            set: { if !$0 { fileToDelete = nil } }
-        )) {
-            Button("取消", role: .cancel) { fileToDelete = nil }
-            Button("删除", role: .destructive) {
-                if let file = fileToDelete { state.deleteLocalFile(file) }
-                fileToDelete = nil
-            }
-        } message: {
-            Text("确定删除「\(fileToDelete?.name ?? "")」吗？文件会从磁盘移除，此操作不可恢复。")
-        }
     }
 
     private var shareNote: some View {
         VStack(alignment: .leading, spacing: 6) {
             SectionHeader(title: "分享说明", systemImage: "info.circle")
-            Text("点击 AirDrop 后选择附近的 iPhone。IPA 到达「文件」App 后能否直接安装，取决于 iOS 版本与签名方式。")
+            Text("点击 AirDrop 后选择附近的 iPhone。IPA 到达「文件」App 后能否直接安装，取决于 iOS 版本与签名方式。安装与删除均静默执行，状态可在「下载管理」查看。")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
@@ -104,6 +136,8 @@ struct FilesView: View {
 @MainActor
 private struct FileRow: View {
     let file: IPAFile
+    let selected: Bool
+    let onToggle: (Bool) -> Void
     let onAirDrop: () -> Void
     let onShare: () -> Void
     let onReveal: () -> Void
@@ -112,6 +146,15 @@ private struct FileRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
+            Button {
+                onToggle(!selected)
+            } label: {
+                Image(systemName: selected ? "checkmark.square.fill" : "square")
+                    .font(.system(size: 17))
+                    .foregroundStyle(selected ? AppTheme.brandStart : .secondary)
+            }
+            .buttonStyle(.plain)
+
             ZStack {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(AppTheme.brandGradient)

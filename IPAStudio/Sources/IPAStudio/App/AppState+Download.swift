@@ -66,12 +66,18 @@ extension AppState {
 
     /// 从列表移除任务；正在下载的任务会先被取消。
     func removeDownload(id: UUID) {
-        if let task = downloadTasks.first(where: { $0.id == id }), task.isActive {
-            cancelledTaskIDs.insert(id)
-            workTasks[id]?.cancel()
+        removeDownloads(ids: [id])
+    }
+
+    /// 批量移除任务记录（不会删除磁盘上的 IPA 文件）。
+    func removeDownloads(ids: Set<UUID>) {
+        guard !ids.isEmpty else { return }
+        for task in downloadTasks where ids.contains(task.id) && task.isActive {
+            cancelledTaskIDs.insert(task.id)
+            workTasks[task.id]?.cancel()
         }
-        downloadTasks.removeAll { $0.id == id }
-        if activeTaskID == id { activeTaskID = nil }
+        downloadTasks.removeAll { ids.contains($0.id) }
+        if let active = activeTaskID, ids.contains(active) { activeTaskID = nil }
         processQueue()
     }
 

@@ -43,15 +43,23 @@ extension AppState {
         }
     }
 
-    /// 读取某台设备的已安装应用并保存快照。
-    func readInstalledApps(for device: ConnectedDevice) async {
-        isReadingDevice = true
-        updateCheckProgress = "正在读取「\(device.name)」的已安装应用…"
+    /// 读取某台设备的已安装应用并保存快照。silent 用于检查更新前的自动重读。
+    func readInstalledApps(for device: ConnectedDevice, silent: Bool = false) async {
+        if !silent {
+            isReadingDevice = true
+            updateCheckProgress = "正在读取「\(device.name)」的已安装应用…"
+        }
         defer {
-            isReadingDevice = false
-            updateCheckProgress = ""
+            if !silent {
+                isReadingDevice = false
+                updateCheckProgress = ""
+            }
         }
         let apps = await DeviceClient.installedApps(for: device)
+        if silent && apps.isEmpty {
+            appendLog("自动重读未获取到应用列表，沿用已有快照：\(device.name)")
+            return
+        }
         let snapshot = DeviceSnapshot(
             udid: device.udid,
             name: device.name,
@@ -92,7 +100,7 @@ extension AppState {
 
     /// 把本地 IPA 加入安装队列。
     @discardableResult
-    func enqueueInstallFile(filePath: URL, appName: String, device: ConnectedDevice) -> UUID {
+    func enqueueInstallFile(filePath: URL, appName: String, device: ConnectedDevice, silent: Bool = true) -> UUID {
         var task = DownloadTask(
             app: StoreApp(appID: 0, name: appName, bundleID: "", version: ""),
             version: nil
@@ -100,15 +108,18 @@ extension AppState {
         task.status = .completed
         task.outputURL = filePath
         task.message = "等待安装"
+        task.silentInstall = silent
         downloadTasks.append(task)
         prepareInstall(taskID: task.id, device: device)
         return task.id
     }
 
     /// 把已下载任务加入安装队列。
-    func enqueueInstall(taskID: UUID, device: ConnectedDevice) {
-        guard let task = downloadTasks.first(where: { $0.id == taskID }),
-              task.status == .completed, task.outputURL != nil else { return }
+    func enqueueInstall(taskID: UUID, device: ConnectedDevice, silent: Bool = true) {
+        guard let index = downloadTasks.firstIndex(where: { $0.id == taskID }),
+              downloadTasks[index].status == .completed,
+              downloadTasks[index].outputURL != nil else { return }
+        downloadTasks[index].silentInstall = silent
         prepareInstall(taskID: taskID, device: device)
     }
 
@@ -155,6 +166,7 @@ extension AppState {
         guard let index = downloadTasks.firstIndex(where: { $0.id == taskID }),
               let path = downloadTasks[index].outputURL,
               let udid = downloadTasks[index].installDeviceUDID else { return }
+        let isSilent = downloadTasks[index].silentInstall
         let device = ConnectedDevice(
             udid: udid,
             name: downloadTasks[index].installDeviceName ?? String(udid.prefix(12)),
@@ -165,7 +177,7 @@ extension AppState {
         guard DeviceClient.toolsAvailable() else {
             downloadTasks[index].installStatus = .failed
             downloadTasks[index].installError = "未找到设备工具"
-            errorMessage = "未找到设备工具，请重新构建应用。"
+            if !isSilent { errorMessage = "未找到设备工具，请重新构建应用。" }
             return
         }
 
@@ -194,7 +206,7 @@ extension AppState {
             downloadTasks[index].installError = message
             downloadTasks[index].installedAt = Date()
             installStatus = "安装失败 · \(device.displayName)"
-            errorMessage = "安装失败：\(message)"
+            if !isSilent { errorMessage = "安装失败：\(message)" }
             appendLog("安装失败：\(downloadTasks[index].app.name) · \(device.displayName) · \(message)")
             isInstalling = false
             return
@@ -206,13 +218,57 @@ extension AppState {
         isInstalling = false
     }
 
-    /// 下载完成后若检测到已连接设备，自动加入安装队列（优先 USB）。
+    /// 静默枚举 USB 有线设备；不改动 UI 状态，不弹错误提示。
+    private func wiredDevicesSilently() async -> [ConnectedDevice] {
+        guard DeviceClient.toolsAvailable() else { return [] }
+        let found = await DeviceClient.listDevices()
+        return found.filter { !$0.wifi }
+    }
+
+    /// 批量安装已下载任务；只安装选中的、已完成且尚未入队的 IPA。
+    func installDownloads(ids: Set<UUID>) async {
+        let tasks = downloadTasks.filter {
+            ids.contains($0.id) && $0.status == .completed &&
+            $0.installStatus == .none && $0.outputURL != nil
+        }
+        guard !tasks.isEmpty else { return }
+        let candidates = await wiredDevicesSilently()
+        guard let device = candidates.first else {
+            appendLog("未发现 USB 连接的设备，已保留 \(tasks.count) 个 IPA 文件。")
+            return
+        }
+        for task in tasks {
+            appendLog("批量安装：\(task.app.name) → \(device.displayName)")
+            enqueueInstall(taskID: task.id, device: device)
+        }
+    }
+
+    func installDownload(id: UUID) async {
+        await installDownloads(ids: [id])
+    }
+
+    /// 批量安装本地 IPA 文件；静默入队，安装状态在下载管理中查看。
+    func installLocalFiles(_ files: [IPAFile]) async {
+        guard !files.isEmpty else { return }
+        let candidates = await wiredDevicesSilently()
+        guard let device = candidates.first else {
+            appendLog("未发现 USB 连接的设备，仅保留 \(files.count) 个 IPA 文件。")
+            return
+        }
+        for file in files {
+            enqueueInstallFile(filePath: file.url, appName: file.name, device: device)
+        }
+    }
+
+    func installLocalFile(_ file: IPAFile) async {
+        await installLocalFiles([file])
+    }
+
+    /// 下载完成后检测有线设备：有则静默安装，没有则仅保留下载文件。
     func autoInstallAfterDownload(taskID: UUID, filePath: URL, appName: String) async {
-        guard settings.autoInstallOnComplete else { return }
-        guard DeviceClient.toolsAvailable() else { return }
-        await scanDevices()
-        guard let device = connectedDevices.first(where: { !$0.wifi }) ?? connectedDevices.first else {
-            appendLog("未发现已连接设备，跳过自动安装：\(appName)")
+        let candidates = await wiredDevicesSilently()
+        guard let device = candidates.first else {
+            appendLog("未发现 USB 连接设备，仅保留下载文件：\(appName)")
             return
         }
         appendLog("下载完成，自动安装到 \(device.displayName)：\(appName)")
@@ -220,6 +276,18 @@ extension AppState {
     }
 
     // MARK: - 更新检查
+
+    /// 静默重新枚举已连接设备，刷新设备名/系统版本，并找到快照对应的设备。
+    /// 找不到时返回 nil，沿用已有快照。
+    private func connectedDevice(for snapshot: DeviceSnapshot) async -> ConnectedDevice? {
+        guard DeviceClient.toolsAvailable() else { return nil }
+        let found = await DeviceClient.listDevices()
+        connectedDevices = found
+        if let usb = found.first(where: { !$0.wifi && $0.udid == snapshot.udid }) {
+            return usb
+        }
+        return found.first { $0.udid == snapshot.udid }
+    }
 
     /// 跨账号轮询检查更新，产出候选清单供手动确认。
     func checkDeviceUpdates() async {
@@ -234,17 +302,23 @@ extension AppState {
 
         isCheckingUpdates = true
         clearUpdateResults()
-        let checkableCount = snapshot.apps.filter { $0.canCheckUpdates }.count
-        updateCheckProgress = "正在检查更新：共 \(checkableCount) 个应用…"
         defer {
             isCheckingUpdates = false
             updateCheckProgress = ""
         }
+        // 每次检查更新都静默重新读取设备信息与应用列表（含版本号）。
+        var current = snapshot
+        if let connected = await connectedDevice(for: snapshot) {
+            await readInstalledApps(for: connected, silent: true)
+            current = selectedDevice ?? snapshot
+        }
+        let checkableCount = current.apps.filter { $0.canCheckUpdates }.count
+        updateCheckProgress = "正在检查更新：共 \(checkableCount) 个应用…"
         let descriptions = Dictionary(uniqueKeysWithValues: accounts.map {
             ($0.id, $0.email ?? $0.id)
         })
         let candidates = await UpdateChecker.check(
-            apps: snapshot.apps,
+            apps: current.apps,
             accounts: accounts,
             accountDescriptions: descriptions,
             onLog: { [weak self] message in

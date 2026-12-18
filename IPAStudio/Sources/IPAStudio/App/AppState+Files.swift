@@ -27,14 +27,21 @@ extension AppState {
     }
 
     func deleteLocalFile(_ file: IPAFile) {
-        do {
-            try FileManager.default.removeItem(at: file.url)
-            appendLog("已删除 IPA：\(file.name)")
-            refreshLocalFiles()
-        } catch {
-            errorMessage = "删除失败：\(error.localizedDescription)"
-            appendLog("删除失败：\(file.name) · \(error.localizedDescription)")
+        deleteLocalFiles([file])
+    }
+
+    /// 批量删除本地 IPA 文件；静默执行，失败只写日志。
+    func deleteLocalFiles(_ files: [IPAFile]) {
+        guard !files.isEmpty else { return }
+        for file in files {
+            do {
+                try FileManager.default.removeItem(at: file.url)
+                appendLog("已删除 IPA：\(file.name)")
+            } catch {
+                appendLog("删除失败：\(file.name) · \(error.localizedDescription)")
+            }
         }
+        refreshLocalFiles()
     }
 
     func shareViaAirDrop(_ file: IPAFile) {

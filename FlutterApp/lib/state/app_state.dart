@@ -812,15 +812,22 @@ class AppState extends ChangeNotifier {
   }
 
   /// 从列表移除任务；正在下载的任务会先被取消。
-  void removeDownload(String id) {
+  void removeDownload(String id) => removeDownloads([id]);
+
+  /// 批量移除任务记录（不会删除磁盘上的 IPA 文件）。
+  void removeDownloads(Iterable<String> ids) {
+    final targets = ids.toSet();
+    if (targets.isEmpty) return;
     for (final task in downloadTasks) {
-      if (task.id == id && task.isActive) {
-        _cancelledTaskIds.add(id);
-        _processes[id]?.kill();
+      if (targets.contains(task.id) && task.isActive) {
+        _cancelledTaskIds.add(task.id);
+        _processes[task.id]?.kill();
       }
     }
-    downloadTasks.removeWhere((task) => task.id == id);
-    if (activeTaskId == id) activeTaskId = null;
+    downloadTasks.removeWhere((task) => targets.contains(task.id));
+    if (activeTaskId != null && targets.contains(activeTaskId)) {
+      activeTaskId = null;
+    }
     notifyListeners();
     _processQueue();
   }
@@ -1175,15 +1182,21 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> deleteLocalFile(IpaFile file) async {
-    try {
-      File(file.path).deleteSync();
-      appendLog('已删除 IPA：${file.name}');
-      refreshLocalFiles(notify: false);
-    } catch (error) {
-      errorMessage = '删除失败：$error';
-      appendLog('删除失败：${file.name} · $error');
+  Future<void> deleteLocalFile(IpaFile file) => deleteLocalFiles([file]);
+
+  /// 批量删除本地 IPA 文件；静默执行，失败只写日志。
+  Future<void> deleteLocalFiles(Iterable<IpaFile> files) async {
+    final targets = files.toList();
+    if (targets.isEmpty) return;
+    for (final file in targets) {
+      try {
+        File(file.path).deleteSync();
+        appendLog('已删除 IPA：${file.name}');
+      } catch (error) {
+        appendLog('删除失败：${file.name} · $error');
+      }
     }
+    refreshLocalFiles(notify: false);
     notifyListeners();
   }
 

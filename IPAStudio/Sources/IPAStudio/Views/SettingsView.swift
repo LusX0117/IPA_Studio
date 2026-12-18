@@ -84,13 +84,7 @@ struct SettingsView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
 
-                Toggle("下载完成后自动安装到手机", isOn: Binding(
-                    get: { state.settings.autoInstallOnComplete },
-                    set: { state.setAutoInstallOnComplete($0) }
-                ))
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                Text("检测到已连接设备时自动安装，优先使用 USB 设备。")
+                Text("下载完成后会静默检测 USB 有线设备：有设备则自动安装，没有则仅保留 IPA 文件。")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }

@@ -3,9 +3,8 @@ import SwiftUI
 @MainActor
 struct DownloadsView: View {
     @ObservedObject var state: AppState
-    @State private var installURL: URL?
-    @State private var installTitle = ""
     @State private var page = 0
+    @State private var selectedIDs: Set<UUID> = []
 
     private enum Page: Int, CaseIterable {
         case downloading = 0
@@ -21,6 +20,16 @@ struct DownloadsView: View {
             case .installed: return "安装完成"
             }
         }
+    }
+
+    private var selectedTasks: [DownloadTask] {
+        state.downloadTasks.filter { selectedIDs.contains($0.id) }
+    }
+
+    private var installableSelected: Int {
+        selectedTasks.filter {
+            $0.status == .completed && $0.installStatus == .none && $0.outputURL != nil
+        }.count
     }
 
     private var tasks: [DownloadTask] {
@@ -42,7 +51,7 @@ struct DownloadsView: View {
             VStack(alignment: .leading, spacing: 14) {
                 PageHeading(
                     title: "下载管理",
-                    subtitle: "下载与安装分开显示，安装会逐个排队执行",
+                    subtitle: "下载与安装分开显示，支持多选批量处理；安装逐个排队执行",
                     systemImage: "square.and.arrow.down.on.square"
                 )
 
@@ -81,6 +90,39 @@ struct DownloadsView: View {
                     }
                     .controlSize(.small)
                 }
+
+                HStack(spacing: 10) {
+                    Button("全选本页") {
+                        selectedIDs.formUnion(tasks.map { $0.id })
+                    }
+                    .controlSize(.small)
+                    Button("取消全选") { selectedIDs.removeAll() }
+                        .controlSize(.small)
+                    Text("已选 \(selectedTasks.count)")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    Button {
+                        let ids = Set(selectedTasks.map { $0.id })
+                        Task { await state.installDownloads(ids: ids) }
+                        selectedIDs.removeAll()
+                    } label: {
+                        Label("批量安装", systemImage: "iphone.and.arrow.forward")
+                    }
+                    .controlSize(.small)
+                    .disabled(installableSelected == 0)
+
+                    Button {
+                        state.removeDownloads(ids: Set(selectedTasks.map { $0.id }))
+                        selectedIDs.removeAll()
+                    } label: {
+                        Label("批量删除", systemImage: "trash")
+                    }
+                    .controlSize(.small)
+                    .disabled(selectedTasks.isEmpty)
+                }
             }
             .padding(AppTheme.padLarge)
 
@@ -98,9 +140,13 @@ struct DownloadsView: View {
                             DownloadTaskRow(
                                 task: task,
                                 state: state,
-                                onInstall: { url, title in
-                                    installURL = url
-                                    installTitle = title
+                                selected: selectedIDs.contains(task.id),
+                                onToggle: { value in
+                                    if value {
+                                        selectedIDs.insert(task.id)
+                                    } else {
+                                        selectedIDs.remove(task.id)
+                                    }
                                 }
                             )
                         }
@@ -111,14 +157,6 @@ struct DownloadsView: View {
             }
         }
         .background(AppTheme.canvas)
-        .sheet(isPresented: Binding(
-            get: { installURL != nil },
-            set: { if !$0 { installURL = nil } }
-        )) {
-            if let installURL {
-                InstallDeviceSheet(state: state, fileURL: installURL, title: installTitle)
-            }
-        }
     }
 }
 
@@ -126,7 +164,8 @@ struct DownloadsView: View {
 private struct DownloadTaskRow: View {
     let task: DownloadTask
     @ObservedObject var state: AppState
-    let onInstall: (URL, String) -> Void
+    let selected: Bool
+    let onToggle: (Bool) -> Void
 
     private var statusColor: Color {
         switch task.status {
@@ -150,7 +189,16 @@ private struct DownloadTaskRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
+            HStack(spacing: 10) {
+                Button {
+                    onToggle(!selected)
+                } label: {
+                    Image(systemName: selected ? "checkmark.square.fill" : "square")
+                        .font(.system(size: 16))
+                        .foregroundStyle(selected ? AppTheme.brandStart : .secondary)
+                }
+                .buttonStyle(.plain)
+
                 ZStack {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                         .fill(AppTheme.brandStart.opacity(0.12))
@@ -209,9 +257,9 @@ private struct DownloadTaskRow: View {
                     Button("重试") { state.retryDownload(id: task.id) }
                         .controlSize(.small)
                 }
-                if task.status == .completed && task.installStatus == .none, let url = task.outputURL {
+                if task.status == .completed && task.installStatus == .none, task.outputURL != nil {
                     Button {
-                        onInstall(url, task.app.name)
+                        Task { await state.installDownload(id: task.id) }
                     } label: {
                         Label("安装到手机", systemImage: "iphone.and.arrow.forward")
                     }

@@ -119,10 +119,13 @@ class SettingsPage extends StatelessWidget {
               },
             ),
             const SizedBox(height: 12),
-            _SettingSwitch(
-              title: '下载完成后自动安装到手机',
-              value: settings.autoInstallOnComplete,
-              onChanged: (value) => state.setAutoInstallOnComplete(value),
+            Text(
+              '下载完成后会静默检测 USB 有线设备：有设备则自动安装，没有则仅保留 IPA 文件。',
+              style: TextStyle(
+                fontSize: 11,
+                color: scheme.onSurfaceVariant,
+                height: 1.5,
+              ),
             ),
           ],
         ),

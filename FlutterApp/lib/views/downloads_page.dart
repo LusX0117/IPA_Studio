@@ -6,7 +6,6 @@ import '../models/ipa_file.dart';
 import '../state/app_state.dart';
 import '../state/app_state_devices.dart';
 import '../theme/app_theme.dart';
-import 'install_dialog.dart';
 import 'ui_kit.dart';
 
 /// 下载管理：下载中 / 已下载 / 安装中 / 安装完成 四个分页。
@@ -20,11 +19,40 @@ class DownloadsPage extends StatefulWidget {
 class _DownloadsPageState extends State<DownloadsPage>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs;
+  final Set<String> _selectedIds = <String>{};
+
+  List<DownloadTask> _tasksForTab(List<DownloadTask> tasks, int index) {
+    switch (index) {
+      case 0:
+        return tasks
+            .where((task) => task.status != DownloadStatus.completed)
+            .toList();
+      case 1:
+        return tasks
+            .where((task) =>
+                task.status == DownloadStatus.completed &&
+                task.installStatus == InstallStatus.none)
+            .toList();
+      case 2:
+        return tasks
+            .where((task) =>
+                task.installStatus == InstallStatus.pending ||
+                task.installStatus == InstallStatus.installing)
+            .toList();
+      default:
+        return tasks
+            .where((task) =>
+                task.installStatus == InstallStatus.completed ||
+                task.installStatus == InstallStatus.failed)
+            .toList();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     _tabs = TabController(length: 4, vsync: this);
+    _tabs.addListener(() => setState(() {}));
   }
 
   @override
@@ -36,7 +64,15 @@ class _DownloadsPageState extends State<DownloadsPage>
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AppState>();
+    final scheme = Theme.of(context).colorScheme;
     final tasks = state.downloadTasks;
+    final selectedTasks = tasks.where((t) => _selectedIds.contains(t.id)).toList();
+    final installableSelected = selectedTasks
+        .where((t) =>
+            t.status == DownloadStatus.completed &&
+            t.installStatus == InstallStatus.none &&
+            t.outputPath != null)
+        .length;
 
     final downloading =
         tasks.where((task) => task.status != DownloadStatus.completed).length;
@@ -63,7 +99,7 @@ class _DownloadsPageState extends State<DownloadsPage>
           padding: const EdgeInsets.fromLTRB(24, 20, 24, 12),
           child: PageHeading(
             title: '下载管理',
-            subtitle: '下载与安装分开显示，安装会逐个排队执行',
+            subtitle: '下载与安装分开显示，支持多选批量处理；安装逐个排队执行',
             icon: Icons.download_rounded,
             actions: [
               OutlinedButton.icon(
@@ -97,12 +133,75 @@ class _DownloadsPageState extends State<DownloadsPage>
           ),
         ),
         const SizedBox(height: 8),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 2, 24, 8),
+          child: Row(
+            children: [
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  for (final task in _tasksForTab(tasks, _tabs.index)) {
+                    _selectedIds.add(task.id);
+                  }
+                }),
+                icon: const Icon(Icons.select_all_rounded, size: 15),
+                label: const Text('全选本页'),
+              ),
+              TextButton.icon(
+                onPressed: () => setState(() {
+                  for (final task in _tasksForTab(tasks, _tabs.index)) {
+                    _selectedIds.remove(task.id);
+                  }
+                }),
+                icon: const Icon(Icons.deselect_rounded, size: 15),
+                label: const Text('取消全选'),
+              ),
+              Text(
+                '已选 ${selectedTasks.length}',
+                style: TextStyle(
+                    fontSize: 11, color: scheme.onSurfaceVariant),
+              ),
+              const Spacer(),
+              OutlinedButton.icon(
+                onPressed: installableSelected == 0
+                    ? null
+                    : () async {
+                        final ids = selectedTasks.map((t) => t.id).toList();
+                        await state.installDownloads(ids);
+                        if (mounted) {
+                          setState(() => _selectedIds.removeAll(ids));
+                        }
+                      },
+                icon: const Icon(Icons.install_mobile_rounded, size: 15),
+                label: const Text('批量安装'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: selectedTasks.isEmpty
+                    ? null
+                    : () {
+                        state.removeDownloads(selectedTasks.map((t) => t.id));
+                        setState(() => _selectedIds.clear());
+                      },
+                icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                label: const Text('批量删除'),
+              ),
+            ],
+          ),
+        ),
         Expanded(
           child: TabBarView(
             controller: _tabs,
             children: [
               _TaskList(
                 state: state,
+                selectedIds: _selectedIds,
+                onSelectionChanged: (id, value) => setState(() {
+                  if (value) {
+                    _selectedIds.add(id);
+                  } else {
+                    _selectedIds.remove(id);
+                  }
+                }),
                 tasks: tasks
                     .where((task) => task.status != DownloadStatus.completed)
                     .toList(),
@@ -112,6 +211,14 @@ class _DownloadsPageState extends State<DownloadsPage>
               ),
               _TaskList(
                 state: state,
+                selectedIds: _selectedIds,
+                onSelectionChanged: (id, value) => setState(() {
+                  if (value) {
+                    _selectedIds.add(id);
+                  } else {
+                    _selectedIds.remove(id);
+                  }
+                }),
                 tasks: tasks
                     .where((task) =>
                         task.status == DownloadStatus.completed &&
@@ -123,6 +230,14 @@ class _DownloadsPageState extends State<DownloadsPage>
               ),
               _TaskList(
                 state: state,
+                selectedIds: _selectedIds,
+                onSelectionChanged: (id, value) => setState(() {
+                  if (value) {
+                    _selectedIds.add(id);
+                  } else {
+                    _selectedIds.remove(id);
+                  }
+                }),
                 tasks: tasks
                     .where((task) =>
                         task.installStatus == InstallStatus.pending ||
@@ -134,6 +249,14 @@ class _DownloadsPageState extends State<DownloadsPage>
               ),
               _TaskList(
                 state: state,
+                selectedIds: _selectedIds,
+                onSelectionChanged: (id, value) => setState(() {
+                  if (value) {
+                    _selectedIds.add(id);
+                  } else {
+                    _selectedIds.remove(id);
+                  }
+                }),
                 tasks: tasks
                     .where((task) =>
                         task.installStatus == InstallStatus.completed ||
@@ -153,6 +276,8 @@ class _DownloadsPageState extends State<DownloadsPage>
 
 class _TaskList extends StatelessWidget {
   final AppState state;
+  final Set<String> selectedIds;
+  final void Function(String id, bool selected) onSelectionChanged;
   final List<DownloadTask> tasks;
   final String emptyTitle;
   final String emptyMessage;
@@ -160,6 +285,8 @@ class _TaskList extends StatelessWidget {
 
   const _TaskList({
     required this.state,
+    required this.selectedIds,
+    required this.onSelectionChanged,
     required this.tasks,
     required this.emptyTitle,
     required this.emptyMessage,
@@ -187,6 +314,9 @@ class _TaskList extends StatelessWidget {
       itemBuilder: (context, index) => _TaskCard(
         task: tasks[index],
         state: state,
+        selected: selectedIds.contains(tasks[index].id),
+        onSelectionChanged: (value) =>
+            onSelectionChanged(tasks[index].id, value),
         downloadingTab: downloadingTab,
       ),
     );
@@ -196,11 +326,15 @@ class _TaskList extends StatelessWidget {
 class _TaskCard extends StatelessWidget {
   final DownloadTask task;
   final AppState state;
+  final bool selected;
+  final ValueChanged<bool> onSelectionChanged;
   final bool downloadingTab;
 
   const _TaskCard({
     required this.task,
     required this.state,
+    required this.selected,
+    required this.onSelectionChanged,
     required this.downloadingTab,
   });
 
@@ -247,6 +381,12 @@ class _TaskCard extends StatelessWidget {
           children: [
             Row(
               children: [
+                Checkbox(
+                  value: selected,
+                  onChanged: (value) => onSelectionChanged(value ?? false),
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                const SizedBox(width: 2),
                 Container(
                   width: 34,
                   height: 34,
@@ -389,11 +529,7 @@ class _TaskCard extends StatelessWidget {
                     task.installStatus == InstallStatus.none &&
                     task.outputPath != null)
                   TextButton.icon(
-                    onPressed: () => showInstallDialog(
-                      context,
-                      filePath: task.outputPath!,
-                      title: task.app.name,
-                    ),
+                    onPressed: () => state.installDownload(task.id),
                     icon: const Icon(Icons.install_mobile_rounded, size: 15),
                     label: const Text('安装到手机'),
                   ),

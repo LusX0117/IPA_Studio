@@ -34,6 +34,8 @@ class DownloadTask {
   bool installDeviceWifi = false;
   String? installError;
   DateTime? installedAt;
+  /// 静默安装任务：失败只写日志，不弹错误提示。
+  bool installSilent = false;
 
   DownloadTask({required this.app, this.version, this.accountId})
       : id = '${DateTime.now().microsecondsSinceEpoch}-${_counter++}',

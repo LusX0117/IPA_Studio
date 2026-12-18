@@ -42,6 +42,8 @@ struct DownloadTask: Identifiable, Equatable {
     var installDeviceWifi = false
     var installError: String?
     var installedAt: Date?
+    /// 静默安装任务：失败只写日志，不弹错误提示。
+    var silentInstall = false
 
     var installStatusText: String {
         switch installStatus {

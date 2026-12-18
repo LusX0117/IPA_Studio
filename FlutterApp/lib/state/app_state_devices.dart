@@ -1,5 +1,6 @@
 import '../models/device_models.dart';
 import '../models/download_task.dart';
+import '../models/ipa_file.dart';
 import '../models/store_app.dart';
 import '../services/device_client.dart';
 import 'app_state.dart';
@@ -10,6 +11,7 @@ extension AppStateDevices on AppState {
     required String filePath,
     required String appName,
     required ConnectedDevice device,
+    bool silent = true,
   }) {
     final task = DownloadTask(
       app: StoreApp(
@@ -22,16 +24,22 @@ extension AppStateDevices on AppState {
     task.status = DownloadStatus.completed;
     task.outputPath = filePath;
     task.message = '等待安装';
+    task.installSilent = silent;
     downloadTasks.add(task);
     _prepareInstall(task, device);
     return task;
   }
 
   /// 把已下载任务加入安装队列。
-  void enqueueInstall(DownloadTask task, ConnectedDevice device) {
+  void enqueueInstall(
+    DownloadTask task,
+    ConnectedDevice device, {
+    bool silent = true,
+  }) {
     if (task.outputPath == null || task.status != DownloadStatus.completed) {
       return;
     }
+    task.installSilent = silent;
     _prepareInstall(task, device);
   }
 
@@ -113,7 +121,9 @@ extension AppStateDevices on AppState {
     if (!devices.toolsAvailable(enginePath)) {
       task.installStatus = InstallStatus.failed;
       task.installError = '未找到设备工具';
-      errorMessage = '未找到设备工具，请重新构建应用。';
+      if (!task.installSilent) {
+        errorMessage = '未找到设备工具，请重新构建应用。';
+      }
       notifyListeners();
       return;
     }
@@ -149,7 +159,7 @@ extension AppStateDevices on AppState {
       task.installStatus = InstallStatus.failed;
       task.installError = output.isEmpty ? '退出码 ${result.exitCode}' : output;
       installStatus = '安装失败 · ${device.displayName}';
-      errorMessage = '安装失败：${task.installError}';
+      if (!task.installSilent) errorMessage = '安装失败：${task.installError}';
       appendLog('安装失败：${task.app.name} · ${device.displayName} · ${task.installError}');
     }
     task.installedAt ??= DateTime.now();
@@ -159,20 +169,75 @@ extension AppStateDevices on AppState {
 
   String _short(String udid) => udid.length > 12 ? udid.substring(0, 12) : udid;
 
-  /// 下载完成后若检测到已连接设备，自动加入安装队列（优先 USB）。
-  Future<void> autoInstallAfterDownload(DownloadTask task) async {
-    if (!settings.autoInstallOnComplete) return;
-    if (task.status != DownloadStatus.completed || task.outputPath == null) return;
-    if (!devices.toolsAvailable(enginePath)) return;
-    await scanDevices();
-    if (connectedDevices.isEmpty) {
-      appendLog('未发现已连接设备，跳过自动安装：${task.app.name}');
+  /// 静默读取当前 USB 有线设备列表。不改动 UI 状态，不弹错误提示。
+  Future<List<ConnectedDevice>> _wiredDevices() async {
+    if (!devices.toolsAvailable(enginePath)) return const <ConnectedDevice>[];
+    try {
+      final found = await devices.listDevices(enginePath);
+      return found.where((item) => !item.wifi).toList();
+    } catch (error) {
+      appendLog('扫描有线设备失败：$error');
+      return const <ConnectedDevice>[];
+    }
+  }
+
+  /// 批量安装已下载任务：只安装选中的、已完成且尚未入队的 IPA。
+  Future<void> installDownloads(Iterable<String> ids) async {
+    final targets = ids.toSet();
+    final tasks = downloadTasks
+        .where((task) =>
+            targets.contains(task.id) &&
+            task.status == DownloadStatus.completed &&
+            task.installStatus == InstallStatus.none &&
+            task.outputPath != null)
+        .toList();
+    if (tasks.isEmpty) return;
+    final candidates = await _wiredDevices();
+    if (candidates.isEmpty) {
+      appendLog('未发现 USB 连接的设备，已保留 ${tasks.length} 个 IPA 文件。');
       return;
     }
-    final device = connectedDevices.firstWhere(
-      (item) => !item.wifi,
-      orElse: () => connectedDevices.first,
-    );
+    final device = candidates.first;
+    for (final task in tasks) {
+      appendLog('批量安装：${task.app.name} → ${device.displayName}');
+      enqueueInstall(task, device);
+    }
+  }
+
+  Future<void> installDownload(String id) => installDownloads([id]);
+
+  /// 批量安装本地 IPA 文件：静默入队，安装状态在下载管理中查看。
+  Future<void> installLocalFiles(Iterable<IpaFile> files) async {
+    final targets = files.toList();
+    if (targets.isEmpty) return;
+    final candidates = await _wiredDevices();
+    if (candidates.isEmpty) {
+      appendLog('未发现 USB 连接的设备，仅保留 ${targets.length} 个 IPA 文件。');
+      return;
+    }
+    final device = candidates.first;
+    for (final file in targets) {
+      enqueueInstallFile(
+        filePath: file.path,
+        appName: file.name,
+        device: device,
+      );
+    }
+  }
+
+  Future<void> installLocalFile(IpaFile file) => installLocalFiles([file]);
+
+  /// 下载完成后检测有线设备：有则静默安装，没有则仅保留下载文件。
+  Future<void> autoInstallAfterDownload(DownloadTask task) async {
+    if (task.status != DownloadStatus.completed || task.outputPath == null) {
+      return;
+    }
+    final devicesFound = await _wiredDevices();
+    if (devicesFound.isEmpty) {
+      appendLog('未发现 USB 连接设备，仅保留下载文件：${task.app.name}');
+      return;
+    }
+    final device = devicesFound.first;
     appendLog('下载完成，自动安装到 ${device.displayName}：${task.app.name}');
     enqueueInstall(task, device);
   }
@@ -230,13 +295,22 @@ extension AppStateDevices on AppState {
     }
   }
 
-  /// 读取某台设备的已安装应用并保存快照。
-  Future<void> readInstalledApps(ConnectedDevice device) async {
-    isReadingDevice = true;
-    updateCheckProgress = '正在读取「${device.name}」的已安装应用…';
-    notifyListeners();
+  /// 读取某台设备的已安装应用并保存快照。silent 用于检查更新前的自动重读。
+  Future<void> readInstalledApps(
+    ConnectedDevice device, {
+    bool silent = false,
+  }) async {
+    if (!silent) {
+      isReadingDevice = true;
+      updateCheckProgress = '正在读取「${device.name}」的已安装应用…';
+      notifyListeners();
+    }
     try {
       final apps = await devices.installedApps(enginePath, device);
+      if (silent && apps.isEmpty) {
+        appendLog('自动重读未获取到应用列表，沿用已有快照：${device.name}');
+        return;
+      }
       final snapshot = DeviceSnapshot(
         udid: device.udid,
         name: device.name,
@@ -251,11 +325,13 @@ extension AppStateDevices on AppState {
       clearUpdateResults();
       appendLog('已保存「${device.name}」的应用快照：${apps.length} 个应用。');
     } catch (error) {
-      errorMessage = '读取已安装应用失败：$error';
+      if (!silent) errorMessage = '读取已安装应用失败：$error';
       appendLog('读取已安装应用失败：$error');
     } finally {
-      isReadingDevice = false;
-      updateCheckProgress = '';
+      if (!silent) {
+        isReadingDevice = false;
+        updateCheckProgress = '';
+      }
       notifyListeners();
     }
   }
@@ -281,6 +357,27 @@ extension AppStateDevices on AppState {
     appendLog('已删除设备快照。');
   }
 
+  /// 静默重新枚举已连接设备，刷新设备名/系统版本，并找到快照对应的设备。
+  /// 不弹窗、不写错误提示；找不到时返回 null，沿用已有快照。
+  Future<ConnectedDevice?> _connectedDeviceForSnapshot(
+    DeviceSnapshot snapshot,
+  ) async {
+    if (!devices.toolsAvailable(enginePath)) return null;
+    try {
+      final found = await devices.listDevices(enginePath);
+      connectedDevices = found;
+      for (final device in found) {
+        if (!device.wifi && device.udid == snapshot.udid) return device;
+      }
+      for (final device in found) {
+        if (device.udid == snapshot.udid) return device;
+      }
+    } catch (error) {
+      appendLog('重新读取设备信息失败：$error');
+    }
+    return null;
+  }
+
   /// 跨账号轮询检查更新，产出候选清单供手动确认。
   Future<void> checkDeviceUpdates() async {
     final snapshot = selectedDevice;
@@ -297,12 +394,21 @@ extension AppStateDevices on AppState {
 
     isCheckingUpdates = true;
     clearUpdateResults();
-    final checkableCount = snapshot.apps.where((app) => app.canCheckUpdates).length;
-    updateCheckProgress = '正在检查更新：共 $checkableCount 个应用…';
     notifyListeners();
     try {
+      // 每次检查更新都静默重新读取设备信息与应用列表（含版本号）。
+      var current = snapshot;
+      final connected = await _connectedDeviceForSnapshot(snapshot);
+      if (connected != null) {
+        await readInstalledApps(connected, silent: true);
+        current = selectedDevice ?? snapshot;
+      }
+      final checkableCount =
+          current.apps.where((app) => app.canCheckUpdates).length;
+      updateCheckProgress = '正在检查更新：共 $checkableCount 个应用…';
+      notifyListeners();
       final candidates = await checker.check(
-        apps: snapshot.apps,
+        apps: current.apps,
         accounts: accounts,
         accountDescription: (id) => profileFor(id)?.email ?? id,
         onLog: (message) {
