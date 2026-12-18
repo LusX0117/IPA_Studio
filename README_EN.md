@@ -19,8 +19,8 @@ IPA Studio is a cross-platform desktop client for searching the App Store, downl
 
 | Platform | Version | Download |
 | --- | --- | --- |
-| macOS (Apple Silicon) | 5.7.0 | [IPA-Studio-Native-5.7.0.dmg](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.0) |
-| Windows (x64) | 5.7.0 | [IPA-Studio-Windows-x64.zip](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.0) |
+| macOS (Apple Silicon) | 5.7.1 | [IPA-Studio-Native-5.7.1.dmg](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.1) |
+| Windows (x64) | 5.7.1 | [IPA-Studio-Windows-x64.zip](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.1) |
 
 Every previous build is available on the [Releases page](https://github.com/LusX0117/IPA_Studio/releases).
 
@@ -134,7 +134,7 @@ Files/AppsList.txt             Local app catalog
 Requires the Flutter SDK (Dart 3.4+) and Windows 10+. The build script copies ipatool and its dependency libraries from `MainApp/windows_amd64/` into `FlutterApp/assets/engine/windows/`, and runs `flutter create --platforms=windows` to generate the Runner project when the native directory is missing.
 
 ```powershell
-$env:VERSION = "5.7.0"
+$env:VERSION = "5.7.1"
 .\FlutterApp\scripts\build_windows.ps1
 ```
 
@@ -146,8 +146,8 @@ Requires macOS 13+ and Xcode.
 
 ```bash
 SWIFT_BUILD_FLAGS=--disable-sandbox ./IPAStudio/build_app.sh
-./IPAStudio/make_dmg.sh 5.7.0
-mv IPA-Studio-5.7.0.dmg IPA-Studio-Native-5.7.0.dmg
+./IPAStudio/make_dmg.sh 5.7.1
+mv IPA-Studio-5.7.1.dmg IPA-Studio-Native-5.7.1.dmg
 ```
 
 For local development you can point the app at an engine outside the repository with the `IPATOOL_PATH` environment variable.
@@ -159,13 +159,13 @@ The repository includes the GitHub Actions workflow `.github/workflows/release.y
 **Method 1: push a tag (recommended)**
 
 ```bash
-git tag v5.7.0
-git push origin v5.7.0
+git tag v5.7.1
+git push origin v5.7.1
 ```
 
-Both `v5.7.0` and `5.7.0` are accepted tag formats. The workflow triggers automatically and the Release contains:
+Both `v5.7.1` and `5.7.1` are accepted tag formats. The workflow triggers automatically and the Release contains:
 
-- `IPA-Studio-Native-5.7.0.dmg` (native SwiftUI edition, macOS)
+- `IPA-Studio-Native-5.7.1.dmg` (native SwiftUI edition, macOS)
 - `IPA-Studio-Windows-x64.zip` (Flutter edition, Windows)
 
 **Method 2: manual trigger**

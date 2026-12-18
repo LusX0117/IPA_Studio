@@ -19,8 +19,8 @@ IPA Studio 是一个跨平台桌面客户端，用于搜索 App Store 应用、�
 
 | 平台 | 版本 | 下载 |
 | --- | --- | --- |
-| macOS（Apple Silicon） | 5.7.0 | [IPA-Studio-Native-5.7.0.dmg](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.0) |
-| Windows（x64） | 5.7.0 | [IPA-Studio-Windows-x64.zip](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.0) |
+| macOS（Apple Silicon） | 5.7.1 | [IPA-Studio-Native-5.7.1.dmg](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.1) |
+| Windows（x64） | 5.7.1 | [IPA-Studio-Windows-x64.zip](https://github.com/LusX0117/IPA_Studio/releases/tag/v5.7.1) |
 
 全部历史版本见 [Releases 页面](https://github.com/LusX0117/IPA_Studio/releases)。
 
@@ -134,7 +134,7 @@ Files/AppsList.txt             本地应用清单
 需要 Flutter SDK（Dart 3.4+）与 Windows 10+。构建脚本会从 `MainApp/windows_amd64/` 复制 ipatool 与依赖库到 `FlutterApp/assets/engine/windows/`，并在原生目录缺失时执行 `flutter create --platforms=windows` 生成 Runner 工程。
 
 ```powershell
-$env:VERSION = "5.7.0"
+$env:VERSION = "5.7.1"
 .\FlutterApp\scripts\build_windows.ps1
 ```
 
@@ -146,8 +146,8 @@ $env:VERSION = "5.7.0"
 
 ```bash
 SWIFT_BUILD_FLAGS=--disable-sandbox ./IPAStudio/build_app.sh
-./IPAStudio/make_dmg.sh 5.7.0
-mv IPA-Studio-5.7.0.dmg IPA-Studio-Native-5.7.0.dmg
+./IPAStudio/make_dmg.sh 5.7.1
+mv IPA-Studio-5.7.1.dmg IPA-Studio-Native-5.7.1.dmg
 ```
 
 调试时若想使用仓库外的引擎，可设置环境变量 `IPATOOL_PATH`。
@@ -159,13 +159,13 @@ mv IPA-Studio-5.7.0.dmg IPA-Studio-Native-5.7.0.dmg
 **发布方式一：推送标签（推荐）**
 
 ```bash
-git tag v5.7.0
-git push origin v5.7.0
+git tag v5.7.1
+git push origin v5.7.1
 ```
 
-标签支持 `v5.7.0` 或 `5.7.0` 两种写法。推送后自动触发，Release 中包含：
+标签支持 `v5.7.1` 或 `5.7.1` 两种写法。推送后自动触发，Release 中包含：
 
-- `IPA-Studio-Native-5.7.0.dmg`（SwiftUI 原生版，macOS）
+- `IPA-Studio-Native-5.7.1.dmg`（SwiftUI 原生版，macOS）
 - `IPA-Studio-Windows-x64.zip`（Flutter 版，Windows）
 
 **发布方式二：手动触发**

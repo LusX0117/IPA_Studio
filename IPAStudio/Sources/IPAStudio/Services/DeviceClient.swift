@@ -186,7 +186,8 @@ enum DeviceClient {
         )
         let ns = text as NSString
         let range = NSRange(location: 0, length: ns.length)
-        guard let match = regex?.firstMatch(in: text, range: range), match.numberOfRanges > 2 else { return "" }
-        return ns.substring(with: match.range(at: 2)).trimmingCharacters(in: .whitespacesAndNewlines)
+        // 正则里只有一个捕获组：range 0 是整个匹配，range 1 才是字段值。
+        guard let match = regex?.firstMatch(in: text, range: range), match.numberOfRanges > 1 else { return "" }
+        return ns.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
