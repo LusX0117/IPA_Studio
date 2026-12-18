@@ -62,6 +62,7 @@ class _LoginDialogState extends State<LoginDialog> {
               controller: _email,
               autocorrect: false,
               keyboardType: TextInputType.emailAddress,
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: 'Apple ID 邮箱',
                 prefixIcon: Icon(Icons.alternate_email_rounded, size: 17),
@@ -71,6 +72,7 @@ class _LoginDialogState extends State<LoginDialog> {
             TextField(
               controller: _password,
               obscureText: true,
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: '密码',
                 prefixIcon: Icon(Icons.lock_outline_rounded, size: 17),
@@ -80,6 +82,7 @@ class _LoginDialogState extends State<LoginDialog> {
             TextField(
               controller: _passphrase,
               obscureText: true,
+              onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
                 labelText: 'Keychain 口令（可选）',
                 prefixIcon: Icon(Icons.key_outlined, size: 17),
@@ -88,7 +91,8 @@ class _LoginDialogState extends State<LoginDialog> {
             const SizedBox(height: 8),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('把口令存到本机凭据存储'),
+              title: const Text('记住 Keychain 口令（存到本机凭据存储）'),
+              subtitle: const Text('关闭则仅在本次登录使用，不写入本机'),
               value: _remember,
               onChanged: (value) => setState(() => _remember = value),
             ),

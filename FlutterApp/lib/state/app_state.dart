@@ -481,6 +481,7 @@ class AppState extends ChangeNotifier {
     final email = _pendingEmail;
     final password = _pendingPassword;
     final passphrase = _pendingPassphrase ?? '';
+    final remember = _pendingRemember;
 
     if (client == null) {
       errorMessage = missingEngineMessage;
@@ -520,7 +521,8 @@ class AppState extends ChangeNotifier {
           homeFolder: _pendingHomeFolder ?? existing?.homeFolder ?? id,
           addedAt: existing?.addedAt ?? DateTime.now(),
         );
-        if (passphrase.isNotEmpty) {
+        // 仅当用户勾选「记住口令」时才写入本机凭据存储。
+        if (remember && passphrase.isNotEmpty) {
           await AccountStore.savePassphrase(id, passphrase);
         }
         _upsertProfile(profile);

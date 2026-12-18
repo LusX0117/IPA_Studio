@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../services/dependency_checker.dart';
 import '../state/app_state.dart';
+import '../theme/app_theme.dart';
 import 'ui_kit.dart';
 
 /// 首次启动或手动触发的依赖引导弹窗。

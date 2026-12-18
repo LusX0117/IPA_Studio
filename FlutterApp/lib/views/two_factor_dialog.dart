@@ -65,6 +65,7 @@ class _TwoFactorDialogState extends State<TwoFactorDialog> {
               enabled: !busy,
               keyboardType: TextInputType.number,
               maxLength: 8,
+              onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
               decoration: const InputDecoration(
                 labelText: '验证码',
