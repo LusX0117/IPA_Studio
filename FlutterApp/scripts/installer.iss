@@ -29,7 +29,7 @@ WizardStyle=modern
 PrivilegesRequired=lowest
 
 [Languages]
-Name: "chinese"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+; 使用 Inno Setup 自带的默认语言（英文），避免部分安装包不含中文语言文件导致编译失败。
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
