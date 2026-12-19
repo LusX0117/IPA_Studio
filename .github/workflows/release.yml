@@ -69,6 +69,10 @@ jobs:
         with:
           channel: stable
 
+      - name: 安装 Inno Setup
+        shell: pwsh
+        run: choco install innosetup -y --no-progress
+
       - name: 构建 Windows 版
         shell: pwsh
         env:
@@ -78,8 +82,10 @@ jobs:
       - name: 上传构建产物
         uses: actions/upload-artifact@v4
         with:
-          name: windows-zip
-          path: IPA-Studio-Windows-x64.zip
+          name: windows
+          path: |
+            IPA-Studio-Windows-x64.zip
+            IPA-Studio-Setup-${{ needs.version.outputs.version }}.exe
           if-no-files-found: error
 
   build_swiftui:
@@ -143,8 +149,10 @@ jobs:
           set -euo pipefail
           cd dist
           NATIVE_DMG="IPA-Studio-Native-${VERSION}.dmg"
+          SETUP="IPA-Studio-Setup-${VERSION}.exe"
           ZIP="IPA-Studio-Windows-x64.zip"
           files=()
+          [[ -f "$SETUP" ]] && files+=("$SETUP")
           [[ -f "$NATIVE_DMG" ]] && files+=("$NATIVE_DMG")
           [[ -f "$ZIP" ]] && files+=("$ZIP")
           if [[ ${#files[@]} -eq 0 ]]; then
