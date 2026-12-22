@@ -17,10 +17,6 @@ struct SearchView: View {
 
                 searchCard
 
-                if state.activeTask != nil || state.isBusy {
-                    DownloadProgressBar(state: state)
-                }
-
                 resultsSection
 
                 selectionBar
@@ -238,72 +234,6 @@ private struct SearchResultRow: View {
                     .disabled(state.account == nil || state.isBusy)
                 Button("选版本") { Task { await state.loadVersions(for: app) } }
                     .controlSize(.small)
-            }
-        }
-    }
-}
-
-// MARK: - 进度 / 忙碌指示
-@MainActor
-private struct DownloadProgressBar: View {
-    @ObservedObject var state: AppState
-
-    var body: some View {
-        Group {
-            if let task = state.activeTask {
-                VStack(alignment: .leading, spacing: 11) {
-                    HStack(spacing: 9) {
-                        ZStack {
-                            Circle()
-                                .fill(AppTheme.brandStart.opacity(0.12))
-                            Image(systemName: "arrow.down.circle.fill")
-                                .foregroundStyle(AppTheme.brandStart)
-                        }
-                        .frame(width: 30, height: 30)
-
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("正在下载 \(task.app.name)")
-                                .font(.subheadline.weight(.semibold))
-                            Text(task.versionLabel)
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if !task.speedDescription.isEmpty {
-                            StatusTag(text: task.speedDescription, systemImage: "bolt.fill", color: AppTheme.info)
-                        }
-                        Button("取消") { state.cancelDownload(id: task.id) }
-                            .controlSize(.small)
-                    }
-
-                    ProgressView(value: task.progress)
-                        .progressViewStyle(.linear)
-                        .tint(AppTheme.brandStart)
-
-                    HStack {
-                        Text(task.progressDescription)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Text(task.message)
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                            .lineLimit(1)
-                    }
-                }
-                .padding(AppTheme.pad)
-                .appCard()
-            } else if state.isBusy {
-                HStack(spacing: 9) {
-                    ProgressView().controlSize(.small)
-                    Text(state.busyTitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .appCard(radius: AppTheme.radiusSmall)
             }
         }
     }
