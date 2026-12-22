@@ -47,6 +47,26 @@ extension AppState {
         processQueue()
     }
 
+    /// 账号被删除时，终止所有绑定该账号的未完成任务。
+    /// 否则任务排队到执行时 HOME 已被移除，会报出含糊的失败。
+    func cancelTasks(forAccountID id: String) {
+        let targets = downloadTasks.filter { $0.accountID == id && $0.isActive }
+        guard !targets.isEmpty else { return }
+        for task in targets {
+            cancelledTaskIDs.insert(task.id)
+            workTasks[task.id]?.cancel()
+            workTasks.removeValue(forKey: task.id)
+            updateTask(id: task.id) {
+                $0.status = .failed
+                $0.message = "账号已删除，任务已终止"
+                $0.finishedAt = Date()
+            }
+            if activeTaskID == task.id { activeTaskID = nil }
+            appendLog("账号已删除，终止任务：\(task.app.name)")
+        }
+        processQueue()
+    }
+
     /// 重新入队失败或已取消的任务。
     func retryDownload(id: UUID) {
         guard let task = downloadTasks.first(where: { $0.id == id }), !task.isActive else { return }
@@ -58,7 +78,7 @@ extension AppState {
             $0.reportedPercent = nil
             $0.speed = 0
             $0.outputURL = nil
-            $0.finishedAt = Date()
+            $0.finishedAt = nil
         }
         appendLog("重新排队：\(task.app.name)")
         processQueue()
@@ -83,12 +103,6 @@ extension AppState {
 
     func clearFinishedDownloads() {
         downloadTasks.removeAll { $0.isFinished && $0.installStatus == .none }
-    }
-
-    func setAutoInstallOnComplete(_ value: Bool) {
-        guard settings.autoInstallOnComplete != value else { return }
-        settings.autoInstallOnComplete = value
-        saveSettings()
     }
 
     func setMaxConcurrentDownloads(_ value: Int) {

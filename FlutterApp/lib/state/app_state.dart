@@ -570,6 +570,25 @@ class AppState extends ChangeNotifier {
     final index = accounts.indexWhere((p) => p.id == id);
     if (index < 0) return;
     final profile = accounts[index];
+
+    // 该账号绑定的未完成任务无法继续，先终止并标注原因，避免排队到执行时
+    // 因 HOME 被删除而报出含糊的失败。
+    for (final task in downloadTasks) {
+      if (task.accountId != id || !task.isActive) continue;
+      if (task.status == DownloadStatus.downloading) {
+        _cancelledTaskIds.add(task.id);
+        _processes[task.id]?.kill();
+        _progressTimers[task.id]?.cancel();
+        _progressTimers.remove(task.id);
+        _processes.remove(task.id);
+        _runningTaskIds.remove(task.id);
+      }
+      task.status = DownloadStatus.failed;
+      task.message = '账号已删除，任务已终止';
+      task.finishedAt = DateTime.now();
+      appendLog('账号已删除，终止任务：${task.app.name}');
+    }
+
     accounts.removeAt(index);
     await AccountStore.save(accounts);
     await AccountStore.deletePassphrase(id);
@@ -583,6 +602,7 @@ class AppState extends ChangeNotifier {
       refreshLocalFiles(notify: false);
     }
     notifyListeners();
+    _processQueue();
   }
 
   Future<void> logout() async {
@@ -841,7 +861,7 @@ class AppState extends ChangeNotifier {
       task.reportedPercent = null;
       task.speed = 0;
       task.outputPath = null;
-      task.finishedAt = DateTime.now();
+      task.finishedAt = null;
       appendLog('重新排队：${task.app.name}');
       break;
     }
@@ -900,13 +920,6 @@ class AppState extends ChangeNotifier {
     await _saveSettings();
     notifyListeners();
     _processQueue();
-  }
-
-  Future<void> setAutoInstallOnComplete(bool value) async {
-    if (settings.autoInstallOnComplete == value) return;
-    settings = settings.copyWith(autoInstallOnComplete: value);
-    await _saveSettings();
-    notifyListeners();
   }
 
   /// 调度器：只要运行中的任务少于上限，就继续从队列取任务启动。

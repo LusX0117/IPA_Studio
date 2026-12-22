@@ -25,8 +25,6 @@ class AppSettings {
   AppThemeMode themeMode;
   /// 同时进行的下载任务数（1-5），其余任务排队。
   int maxConcurrentDownloads;
-  /// 下载完成后自动安装到已连接的手机（优先 USB）。
-  bool autoInstallOnComplete;
 
   AppSettings({
     required this.outputDirectory,
@@ -35,7 +33,6 @@ class AppSettings {
     this.includeAccount = true,
     this.themeMode = AppThemeMode.system,
     this.maxConcurrentDownloads = 3,
-    this.autoInstallOnComplete = true,
   });
 
   AppSettings copyWith({
@@ -45,7 +42,6 @@ class AppSettings {
     bool? includeAccount,
     AppThemeMode? themeMode,
     int? maxConcurrentDownloads,
-    bool? autoInstallOnComplete,
   }) {
     return AppSettings(
       outputDirectory: outputDirectory ?? this.outputDirectory,
@@ -54,7 +50,6 @@ class AppSettings {
       includeAccount: includeAccount ?? this.includeAccount,
       themeMode: themeMode ?? this.themeMode,
       maxConcurrentDownloads: maxConcurrentDownloads ?? this.maxConcurrentDownloads,
-      autoInstallOnComplete: autoInstallOnComplete ?? this.autoInstallOnComplete,
     );
   }
 
@@ -65,7 +60,6 @@ class AppSettings {
         'includeAccount': includeAccount,
         'themeMode': themeMode.storageValue,
         'maxConcurrentDownloads': maxConcurrentDownloads,
-        'autoInstallOnComplete': autoInstallOnComplete,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -80,8 +74,6 @@ class AppSettings {
       maxConcurrentDownloads: ((json['maxConcurrentDownloads'] as int?) ?? 3)
           .clamp(1, 5)
           .toInt(),
-      autoInstallOnComplete:
-          (json['autoInstallOnComplete'] as bool?) ?? true,
     );
   }
 

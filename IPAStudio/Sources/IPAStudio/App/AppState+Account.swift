@@ -185,6 +185,7 @@ extension AppState {
 
     func deleteAccount(id: String) async {
         guard let profile = accounts.first(where: { $0.id == id }) else { return }
+        cancelTasks(forAccountID: id)
         let list = accounts.filter { $0.id != id }
         saveProfiles(list)
         AccountStore.deletePassphrase(for: id)
