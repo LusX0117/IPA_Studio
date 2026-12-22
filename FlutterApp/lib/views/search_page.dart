@@ -54,6 +54,10 @@ class _SearchPageState extends State<SearchPage> {
                 icon: Icons.search_rounded,
                 children: [_searchField(state)],
               ),
+              if (state.isBusy) ...[
+                const SizedBox(height: 10),
+                _SearchingHint(text: state.busyTitle),
+              ],
             ],
           ),
         ),
@@ -201,6 +205,46 @@ class _SearchPageState extends State<SearchPage> {
           ],
         );
       },
+    );
+  }
+}
+
+/// 搜索中的轻量提示：小转圈 + 文案，不占结果区空间。
+class _SearchingHint extends StatelessWidget {
+  final String text;
+
+  const _SearchingHint({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      decoration: BoxDecoration(
+        color: scheme.primary.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(AppRadii.sm),
+        border: Border.all(color: scheme.primary.withOpacity(0.14)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 13,
+            height: 13,
+            child: CircularProgressIndicator(
+              strokeWidth: 2,
+              color: scheme.primary,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text(
+            text.isEmpty ? '正在搜索…' : text,
+            style: TextStyle(
+              fontSize: 12,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

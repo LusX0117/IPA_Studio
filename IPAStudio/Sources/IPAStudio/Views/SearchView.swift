@@ -17,6 +17,10 @@ struct SearchView: View {
 
                 searchCard
 
+                if state.isBusy {
+                    searchingHint
+                }
+
                 resultsSection
 
                 selectionBar
@@ -90,6 +94,21 @@ struct SearchView: View {
         .tint(AppTheme.brandStart)
         .keyboardShortcut(.defaultAction)
         .disabled(state.isBusy)
+    }
+
+    // MARK: 搜索中提示
+    private var searchingHint: some View {
+        HStack(spacing: 9) {
+            ProgressView()
+                .controlSize(.small)
+            Text(state.busyTitle.isEmpty ? "正在搜索…" : state.busyTitle)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 9)
+        .appCard(radius: AppTheme.radiusSmall)
     }
 
     // MARK: 结果区
