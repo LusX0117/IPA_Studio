@@ -183,8 +183,9 @@ extension AppState {
         defer { if activeTaskID == id { activeTaskID = nil } }
 
         let taskStorefront = profile(for: task.accountID)?.storefront ?? account?.storefront
-        if let size = await AppStoreLookup().expectedSize(appID: app.appID, storefront: taskStorefront) {
-            updateTask(id: id) { $0.totalBytes = size }
+        let expectedSize = await AppStoreLookup().expectedSize(appID: app.appID, storefront: taskStorefront)
+        if let expectedSize {
+            updateTask(id: id) { $0.totalBytes = expectedSize }
         }
 
         let outputDirectory = settings.outputDirectoryURL
@@ -202,22 +203,15 @@ extension AppState {
         let temporaryURL = outputDirectory.appendingPathComponent(temporaryName)
         DownloadTempFiles.remove(in: outputDirectory, prefix: temporaryName)
 
+        let meter = DownloadSpeedMeter(totalBytes: expectedSize) { speed, bytes in
+            self.updateTask(id: id) {
+                $0.speed = speed
+                if let bytes { $0.bytesWritten = bytes }
+            }
+        }
         let monitor = Task { @MainActor in
-            var lastBytes: Int64 = 0
-            var lastTime = Date()
             while !Task.isCancelled {
-                let size = DownloadTempFiles.largestSize(in: outputDirectory, prefix: temporaryName)
-                let now = Date()
-                let elapsed = now.timeIntervalSince(lastTime)
-                if elapsed >= Self.progressSampleInterval {
-                    let delta = size - lastBytes
-                    self.updateTask(id: id) {
-                        $0.bytesWritten = size
-                        if delta > 0 { $0.speed = Double(delta) / elapsed }
-                    }
-                    lastBytes = size
-                    lastTime = now
-                }
+                meter.tick()
                 try? await Task.sleep(nanoseconds: Self.progressPollInterval)
             }
         }
@@ -234,6 +228,7 @@ extension AppState {
             passphrase: passphrase(forAccountID: task.accountID),
             onProgress: { percent in
                 Task { @MainActor in
+                    meter.record(percent)
                     self.updateTask(id: id) { $0.reportedPercent = percent }
                 }
             }

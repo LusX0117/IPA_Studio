@@ -489,14 +489,31 @@ class _TaskCard extends StatelessWidget {
             ),
             const SizedBox(height: 10),
             if (task.status == DownloadStatus.downloading)
-              ClipRRect(
-                borderRadius: BorderRadius.circular(AppRadii.pill),
-                child: LinearProgressIndicator(
-                  value: task.progress,
-                  minHeight: 6,
-                  backgroundColor: scheme.surfaceVariant,
-                  valueColor: AlwaysStoppedAnimation<Color>(_statusColor),
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(AppRadii.pill),
+                      child: LinearProgressIndicator(
+                        value: task.progress,
+                        minHeight: 6,
+                        backgroundColor: scheme.surfaceVariant,
+                        valueColor: AlwaysStoppedAnimation<Color>(_statusColor),
+                      ),
+                    ),
+                  ),
+                  if (task.speedDescription.isNotEmpty) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      task.speedDescription,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: _statusColor,
+                      ),
+                    ),
+                  ],
+                ],
               ),
             const SizedBox(height: 8),
             Text(

@@ -85,7 +85,6 @@ final class AppState: ObservableObject {
     var workTasks: [UUID: Task<Void, Never>] = [:]
     var cancelledTaskIDs: Set<UUID> = []
 
-    static let progressSampleInterval: TimeInterval = 0.5
     static let progressPollInterval: UInt64 = 200_000_000
 
     var runningDownloadCount: Int {

@@ -2,22 +2,9 @@ import Foundation
 
 /// 管理下载过程中的临时文件。
 ///
-/// ipatool 写入时会先创建 `<输出路径>.tmp.dl-<pid>-<hash>`，完成后才改名为目标路径，
-/// 因此进度监控与清理都按「输出文件名」前缀匹配。
+/// ipatool 会创建 `<输出路径>.dl-<pid>-<hash>` 或 `<输出路径>.parts-<pid>-<hash>` 等临时文件，
+/// 完成后才改名为目标路径，因此清理按「输出文件名」前缀匹配。
 enum DownloadTempFiles {
-    static func largestSize(in directory: URL, prefix: String) -> Int64 {
-        guard let contents = try? FileManager.default.contentsOfDirectory(
-            at: directory, includingPropertiesForKeys: [.fileSizeKey], options: [.skipsHiddenFiles]
-        ) else { return 0 }
-
-        var maxSize: Int64 = 0
-        for url in contents where url.lastPathComponent.hasPrefix(prefix) {
-            let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-            if Int64(size) > maxSize { maxSize = Int64(size) }
-        }
-        return maxSize
-    }
-
     static func remove(in directory: URL, prefix: String) {
         guard let contents = try? FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]

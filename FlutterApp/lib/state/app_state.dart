@@ -21,6 +21,7 @@ import '../services/app_catalog.dart';
 import '../services/dependency_checker.dart';
 import '../services/device_client.dart';
 import '../services/device_store.dart';
+import '../services/download_speed_meter.dart';
 import '../services/formatting.dart';
 import '../services/ipa_reader.dart';
 import '../services/ipatool_client.dart';
@@ -997,21 +998,24 @@ class AppState extends ChangeNotifier {
       final temporaryPath =
           '${directory.path}${Platform.pathSeparator}$temporaryName';
 
-      var lastBytes = 0;
-      var lastTime = DateTime.now();
+      final meter = DownloadSpeedMeter(
+        totalBytes: expected,
+        onUpdate: (speed, bytes) {
+          var changed = false;
+          if (task.speed != speed) {
+            task.speed = speed;
+            changed = true;
+          }
+          if (bytes != null && task.bytesWritten != bytes) {
+            task.bytesWritten = bytes;
+            changed = true;
+          }
+          if (changed) notifyListeners();
+        },
+      );
       final timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
         if (task.status != DownloadStatus.downloading) return;
-        final size = _largestTempSize(directory, temporaryName);
-        final now = DateTime.now();
-        final elapsed = now.difference(lastTime).inMicroseconds / 1000000;
-        if (elapsed >= 0.5) {
-          final delta = size - lastBytes;
-          task.bytesWritten = size;
-          if (delta > 0) task.speed = delta / elapsed;
-          lastBytes = size;
-          lastTime = now;
-          notifyListeners();
-        }
+        meter.tick(DateTime.now());
       });
       _progressTimers[task.id] = timer;
 
@@ -1033,6 +1037,7 @@ class AppState extends ChangeNotifier {
           }
         },
         onProgress: (percent) {
+          meter.record(percent, DateTime.now());
           if (task.reportedPercent != percent) {
             task.reportedPercent = percent;
             notifyListeners();
@@ -1115,22 +1120,6 @@ class AppState extends ChangeNotifier {
       return null;
     }
     return null;
-  }
-
-  int _largestTempSize(Directory directory, String prefix) {
-    var max = 0;
-    try {
-      for (final entity in directory.listSync()) {
-        if (!entity.path.split(Platform.pathSeparator).last.startsWith(prefix)) {
-          continue;
-        }
-        final size = entity.statSync().size;
-        if (size > max) max = size;
-      }
-    } catch (_) {
-      // 目录可能被外部程序清理。
-    }
-    return max;
   }
 
   void _removeTempFiles(Directory directory, String prefix) {

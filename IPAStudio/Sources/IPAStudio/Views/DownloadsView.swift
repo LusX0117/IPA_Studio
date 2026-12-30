@@ -224,8 +224,16 @@ private struct DownloadTaskRow: View {
             }
 
             if task.status == .downloading {
-                ProgressView(value: task.progress)
-                    .tint(statusColor)
+                HStack(spacing: 10) {
+                    ProgressView(value: task.progress)
+                        .tint(statusColor)
+                    if !task.speedDescription.isEmpty {
+                        Text(task.speedDescription)
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(statusColor)
+                            .frame(minWidth: 72, alignment: .trailing)
+                    }
+                }
             }
 
             HStack(spacing: 8) {
