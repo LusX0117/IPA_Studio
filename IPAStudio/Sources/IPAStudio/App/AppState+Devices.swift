@@ -223,6 +223,13 @@ extension AppState {
     /// 只有从商店下载的任务才带有效 bundleID，本地 IPA 安装跳过。
     private func recordInstalledStoreVersion(for task: DownloadTask, udid: String) {
         let bundleID = task.app.bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let accountID = (task.accountID ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if !bundleID.isEmpty, !accountID.isEmpty,
+           installedAccounts[udid, default: [:]][bundleID] != accountID {
+            installedAccounts[udid, default: [:]][bundleID] = accountID
+            InstalledAccountStore.save(installedAccounts)
+            appendLog("已记录安装账号：\(bundleID) → \(accountID)")
+        }
         let version = (task.version?.displayVersion ?? task.app.version)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !bundleID.isEmpty, !version.isEmpty else { return }
@@ -248,14 +255,7 @@ extension AppState {
         return apps.map { app in
             let version = recorded[app.bundleID] ?? localVersions[app.name] ?? app.version
             guard version != app.version else { return app }
-            return InstalledApp(
-                bundleID: app.bundleID,
-                appID: app.appID,
-                name: app.name,
-                version: version,
-                buildVersion: app.buildVersion,
-                installedAt: app.installedAt
-            )
+            return app.withVersion(version)
         }
     }
 
@@ -363,6 +363,7 @@ extension AppState {
             apps: checkApps,
             accounts: accounts,
             accountDescriptions: descriptions,
+            ownerAccountByBundle: installedAccounts[current.udid] ?? [:],
             onLog: { [weak self] message in
                 self?.updateCheckProgress = message
                 self?.appendLog(message)

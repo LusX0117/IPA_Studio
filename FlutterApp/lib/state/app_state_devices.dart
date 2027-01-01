@@ -197,6 +197,16 @@ extension AppStateDevices on AppState {
     String udid,
   ) async {
     final bundleId = task.app.bundleId.trim();
+    final accountId = task.accountId?.trim() ?? '';
+    if (bundleId.isNotEmpty && accountId.isNotEmpty) {
+      final byAccount = Map<String, String>.from(installedAccounts[udid] ?? {});
+      if (byAccount[bundleId] != accountId) {
+        byAccount[bundleId] = accountId;
+        installedAccounts[udid] = byAccount;
+        await installedAccountStorage.save(installedAccounts);
+        appendLog('已记录安装账号：$bundleId → $accountId');
+      }
+    }
     final version = task.version?.displayVersion.trim() ??
         task.app.version.trim();
     if (bundleId.isEmpty ||
@@ -236,14 +246,7 @@ extension AppStateDevices on AppState {
       version ??= localVersions[app.name];
       version ??= app.version;
       if (version == app.version) return app;
-      return InstalledApp(
-        bundleId: app.bundleId,
-        appId: app.appId,
-        name: app.name,
-        version: version,
-        buildVersion: app.buildVersion,
-        installedAt: app.installedAt,
-      );
+      return app.copyWith(version: version);
     }).toList();
   }
 
@@ -490,6 +493,7 @@ extension AppStateDevices on AppState {
         apps: checkApps,
         accounts: accounts,
         accountDescription: (id) => profileFor(id)?.email ?? id,
+        ownerAccountByBundle: installedAccounts[current.udid] ?? const <String, String>{},
         onLog: (message) {
           updateCheckProgress = message;
           notifyListeners();

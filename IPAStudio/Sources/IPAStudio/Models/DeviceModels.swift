@@ -13,9 +13,23 @@ struct InstalledApp: Codable, Identifiable, Hashable {
     let buildVersion: String
     /// 从 iTunesMetadata 的 storeCohort 解析出的安装时间，用于比对版本发布时间。
     let installedAt: Date?
+    /// 从 iTunesMetadata 读出的下载/购买账号（邮箱或数字 DSID，小写）。
+    let ownerAccount: String?
 
     var id: String { bundleID.isEmpty ? name : bundleID }
     var canCheckUpdates: Bool { !appID.isEmpty }
+
+    func withVersion(_ version: String) -> InstalledApp {
+        InstalledApp(
+            bundleID: bundleID,
+            appID: appID,
+            name: name,
+            version: version,
+            buildVersion: buildVersion,
+            installedAt: installedAt,
+            ownerAccount: ownerAccount
+        )
+    }
 }
 
 /// 一台手机在某次读取时的快照，按 UDID 单独保存。

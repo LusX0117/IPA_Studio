@@ -63,6 +63,8 @@ final class AppState: ObservableObject {
     @Published var updateCheckProgress = ""
     /// 每台设备已通过本应用安装的 App 对应的商店版本：{udid: {bundleId: 商店版本}}。
     @Published var installedStoreVersions: [String: [String: String]] = [:]
+    /// 每台设备已通过本应用安装的 App 对应的下载账号：{udid: {bundleId: 账号id}}。
+    @Published var installedAccounts: [String: [String: String]] = [:]
 
     // 有线安装状态
     @Published var isInstalling = false
@@ -151,6 +153,7 @@ final class AppState: ObservableObject {
         refreshLocalFiles()
         loadDeviceSnapshots()
         installedStoreVersions = InstalledVersionStore.load()
+        installedAccounts = InstalledAccountStore.load()
     }
 
     // MARK: - 日志

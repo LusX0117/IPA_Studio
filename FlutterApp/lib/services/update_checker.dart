@@ -134,13 +134,14 @@ class UpdateChecker {
     return IOClient(inner);
   }
 
-  /// 跨账号轮询：每个应用依次尝试各账号区服，命中更新即停止该应用的后续检查。
-  /// 返回 (应用, 最新版本, 命中账号) 列表。
+  /// 优先用「下载/安装该 App 的账号」检查更新；识别不到账号时才跨账号轮询。
+  /// `ownerAccountByBundle` 是本机安装时记录的 bundleId → accountId 兜底映射。
   Future<List<UpdateCandidate>> check({
     required List<InstalledApp> apps,
     required List<AccountProfile> accounts,
     required String Function(String accountId) accountDescription,
     void Function(String message)? onLog,
+    Map<String, String> ownerAccountByBundle = const <String, String>{},
   }) async {
     final candidates = <UpdateCandidate>[];
     final available = accounts.where((account) => account.storefront != null).toList();
@@ -149,8 +150,17 @@ class UpdateChecker {
     final checkable = apps.where((app) => app.canCheckUpdates).toList();
     for (var index = 0; index < checkable.length; index++) {
       final app = checkable[index];
-      onLog?.call('检查更新 ${index + 1}/${checkable.length}：${app.name}');
-      for (final account in available) {
+      final preferred = _preferredAccount(
+        app,
+        available,
+        ownerAccountByBundle[app.bundleId],
+      );
+      final targets = preferred != null ? <AccountProfile>[preferred] : available;
+      final suffix = preferred != null
+          ? '（使用安装账号 ${accountDescription(preferred.id)}）'
+          : '';
+      onLog?.call('检查更新 ${index + 1}/${checkable.length}：${app.name}$suffix');
+      for (final account in targets) {
         final info = await lookupVersion(
           appId: app.appId,
           storefront: account.storefront!,
@@ -178,5 +188,25 @@ class UpdateChecker {
       }
     }
     return candidates;
+  }
+
+  /// 从设备 iTunesMetadata 读出的账号或本机安装记录中，匹配已保存的账号档案。
+  AccountProfile? _preferredAccount(
+    InstalledApp app,
+    List<AccountProfile> available,
+    String? recordedAccountId,
+  ) {
+    for (final hint in <String?>[app.ownerAccount, recordedAccountId]) {
+      if (hint == null) continue;
+      final normalized = hint.trim().toLowerCase();
+      if (normalized.isEmpty) continue;
+      for (final account in available) {
+        if (account.id.toLowerCase() == normalized ||
+            account.email?.toLowerCase() == normalized) {
+          return account;
+        }
+      }
+    }
+    return null;
   }
 }

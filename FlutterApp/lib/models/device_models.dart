@@ -11,6 +11,8 @@ class InstalledApp {
   final String buildVersion;
   /// 从 iTunesMetadata 的 storeCohort 解析出的安装时间，用于比对版本发布时间。
   final DateTime? installedAt;
+  /// 从 iTunesMetadata 读出的下载/购买账号（邮箱或数字 DSID，小写）。
+  final String? ownerAccount;
 
   const InstalledApp({
     required this.bundleId,
@@ -19,9 +21,24 @@ class InstalledApp {
     required this.version,
     this.buildVersion = '',
     this.installedAt,
+    this.ownerAccount,
   });
 
   bool get canCheckUpdates => appId.isNotEmpty;
+
+  InstalledApp copyWith({
+    String? version,
+    String? ownerAccount,
+  }) =>
+      InstalledApp(
+        bundleId: bundleId,
+        appId: appId,
+        name: name,
+        version: version ?? this.version,
+        buildVersion: buildVersion,
+        installedAt: installedAt,
+        ownerAccount: ownerAccount ?? this.ownerAccount,
+      );
 
   Map<String, dynamic> toJson() => {
         'bundleId': bundleId,
@@ -30,6 +47,7 @@ class InstalledApp {
         'version': version,
         'buildVersion': buildVersion,
         'installedAt': installedAt?.toIso8601String(),
+        'ownerAccount': ownerAccount,
       };
 
   factory InstalledApp.fromJson(Map<String, dynamic> json) => InstalledApp(
@@ -41,6 +59,7 @@ class InstalledApp {
         installedAt: json['installedAt'] is String
             ? DateTime.tryParse(json['installedAt'] as String)
             : null,
+        ownerAccount: json['ownerAccount']?.toString(),
       );
 }
 

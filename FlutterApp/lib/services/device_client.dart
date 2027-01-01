@@ -220,6 +220,7 @@ class DeviceClient {
         version: version,
         buildVersion: _text(record, 'CFBundleVersion').trim(),
         installedAt: _installTime(metadata),
+        ownerAccount: _ownerAccount(metadata),
       ));
     }
     return apps;
@@ -250,6 +251,37 @@ class DeviceClient {
     final raw = metadata['itemId']?.toString() ?? '';
     if (RegExp(r'^\d{6,}$').hasMatch(raw)) return raw;
     return '';
+  }
+
+  /// 从 iTunesMetadata 提取下载/购买账号（邮箱或数字 DSID，小写）。
+  /// 常见路径：appleId、com.apple.iTunesStore.downloadInfo.accountInfo.AppleID、
+  /// buyerEmail、DSPersonID / PurchaserID。
+  String? _ownerAccount(Map<String, dynamic> metadata) {
+    const emailKeys = {'appleid', 'buyeremail'};
+    const dsidKeys = {'dspersonid', 'purchaserid'};
+    String? email;
+    String? dsid;
+    void walk(Map<dynamic, dynamic> map) {
+      map.forEach((key, value) {
+        final lower = key.toString().toLowerCase();
+        if (value is Map) {
+          walk(value);
+          return;
+        }
+        final text = value?.toString().trim().toLowerCase() ?? '';
+        if (text.isEmpty) return;
+        final isEmail = text.contains('@');
+        final isDsid = RegExp(r'^\d{6,}$').hasMatch(text);
+        if (emailKeys.contains(lower) && (isEmail || isDsid)) {
+          email ??= text;
+        } else if (dsidKeys.contains(lower) && isDsid) {
+          dsid ??= text;
+        }
+      });
+    }
+
+    walk(metadata);
+    return email ?? dsid;
   }
 
   /// 从 storeCohort 里解析安装时间，如 `date=1797576711000`（毫秒时间戳）。

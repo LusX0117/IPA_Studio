@@ -110,7 +110,8 @@ enum DeviceClient {
                 name: name,
                 version: version,
                 buildVersion: entry["CFBundleVersion"] as? String ?? "",
-                installedAt: installTime(from: metadata)
+                installedAt: installTime(from: metadata),
+                ownerAccount: ownerAccount(from: metadata)
             )
         }
     }
@@ -156,6 +157,43 @@ enum DeviceClient {
             raw = metadata["itemId"] as? String ?? ""
         }
         return raw.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil ? raw : ""
+    }
+
+    /// 从 iTunesMetadata 提取下载/购买账号（邮箱或数字 DSID，小写）。
+    /// 常见路径：appleId、com.apple.iTunesStore.downloadInfo.accountInfo.AppleID、
+    /// buyerEmail、DSPersonID / PurchaserID。
+    private static func ownerAccount(from metadata: [String: Any]) -> String? {
+        let emailKeys: Set<String> = ["appleid", "buyeremail"]
+        let dsidKeys: Set<String> = ["dspersonid", "purchaserid"]
+        var email: String?
+        var dsid: String?
+        func walk(_ map: [String: Any]) {
+            for (key, value) in map {
+                let lower = key.lowercased()
+                if let nested = value as? [String: Any] {
+                    walk(nested)
+                    continue
+                }
+                let text: String?
+                if let string = value as? String {
+                    text = string.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                } else if let number = value as? NSNumber {
+                    text = number.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+                } else {
+                    text = nil
+                }
+                guard let text, !text.isEmpty else { continue }
+                let isEmail = text.contains("@")
+                let isDsid = text.range(of: #"^\d{6,}$"#, options: .regularExpression) != nil
+                if emailKeys.contains(lower) && (isEmail || isDsid) {
+                    if email == nil { email = text }
+                } else if dsidKeys.contains(lower) && isDsid {
+                    if dsid == nil { dsid = text }
+                }
+            }
+        }
+        walk(metadata)
+        return email ?? dsid
     }
 
     /// 从 storeCohort 里解析安装时间，如 `date=1797576711000`（毫秒时间戳）。

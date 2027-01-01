@@ -23,10 +23,11 @@ import '../services/device_client.dart';
 import '../services/device_store.dart';
 import '../services/download_speed_meter.dart';
 import '../services/formatting.dart';
+import '../services/installed_account_store.dart';
+import '../services/installed_version_store.dart';
 import '../services/ipa_reader.dart';
 import '../services/ipatool_client.dart';
 import '../services/ipatool_locator.dart';
-import '../services/installed_version_store.dart';
 import '../services/platform_helper.dart';
 import '../services/secure_store.dart';
 import '../services/system_proxy.dart';
@@ -50,6 +51,7 @@ class AppState extends ChangeNotifier {
   final DeviceStore _deviceStore;
   final UpdateChecker _updateChecker;
   final InstalledVersionStore _installedVersionStore;
+  final InstalledAccountStore _installedAccountStore;
   DependencyChecker? _dependencyChecker;
 
   AppState({
@@ -63,6 +65,7 @@ class AppState extends ChangeNotifier {
     DeviceStore? deviceStore,
     UpdateChecker? updateChecker,
     InstalledVersionStore? installedVersionStore,
+    InstalledAccountStore? installedAccountStore,
   })  : _locator = locator ?? const IpatoolLocator(),
         _secureStore = secureStore ?? const SecureStore(),
         _systemProxy = systemProxy ?? const SystemProxy(),
@@ -73,6 +76,7 @@ class AppState extends ChangeNotifier {
         _deviceStore = deviceStore ?? const DeviceStore(),
         _updateChecker = updateChecker ?? UpdateChecker(),
         _installedVersionStore = installedVersionStore ?? const InstalledVersionStore(),
+        _installedAccountStore = installedAccountStore ?? const InstalledAccountStore(),
         settings = AppSettings(outputDirectory: '') {
     _sizeCache = <int, int>{};
   }
@@ -124,6 +128,8 @@ class AppState extends ChangeNotifier {
   String updateCheckProgress = '';
   /// 每台设备已通过本应用安装的 App 对应的商店版本：{udid: {bundleId: 商店版本}}。
   Map<String, Map<String, String>> installedStoreVersions = {};
+  /// 每台设备上通过本应用安装的 App 对应的下载账号：`{udid: {bundleId: accountId}}`。
+  Map<String, Map<String, String>> installedAccounts = {};
 
   // Windows 依赖状态
   /// 依赖检测结果，null 表示尚未检测。
@@ -228,6 +234,7 @@ class AppState extends ChangeNotifier {
   DeviceStore get deviceStorage => _deviceStore;
   UpdateChecker get checker => _updateChecker;
   InstalledVersionStore get installedVersionStorage => _installedVersionStore;
+  InstalledAccountStore get installedAccountStorage => _installedAccountStore;
   DependencyChecker? get dependencyChecker => _dependencyChecker;
   AccountProfile? profileFor(String? id) =>
       id == null ? null : _profileById(id);
@@ -267,6 +274,7 @@ class AppState extends ChangeNotifier {
       refreshLocalFiles(notify: false);
       await loadDeviceSnapshots();
       installedStoreVersions = await _installedVersionStore.load();
+      installedAccounts = await _installedAccountStore.load();
       _dependencyChecker = DependencyChecker(
         devices: _deviceClient,
         enginePath: enginePath,

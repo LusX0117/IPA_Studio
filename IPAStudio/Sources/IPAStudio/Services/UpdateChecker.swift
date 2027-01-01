@@ -84,11 +84,13 @@ enum UpdateChecker {
         return formatter.date(from: text) ?? ISO8601DateFormatter().date(from: text)
     }
 
-    /// 跨账号轮询：每个应用依次尝试各账号区服，命中更新即停止该应用的后续检查。
+    /// 优先用「下载/安装该 App 的账号」检查更新；识别不到账号时才跨账号轮询。
+    /// `ownerAccountByBundle` 是本机安装时记录的 bundleID → accountID 兜底映射。
     static func check(
         apps: [InstalledApp],
         accounts: [AccountProfile],
         accountDescriptions: [String: String],
+        ownerAccountByBundle: [String: String] = [:],
         onLog: (@MainActor (String) -> Void)? = nil
     ) async -> [UpdateCandidate] {
         let available = accounts.filter { $0.storefront != nil }
@@ -97,8 +99,20 @@ enum UpdateChecker {
         let checkable = apps.filter { $0.canCheckUpdates }
         var candidates: [UpdateCandidate] = []
         for (index, app) in checkable.enumerated() {
-            await onLog?("检查更新 \(index + 1)/\(checkable.count)：\(app.name)")
-            for account in available {
+            let preferred = preferredAccount(
+                for: app,
+                available: available,
+                recordedAccountID: ownerAccountByBundle[app.bundleID]
+            )
+            let targets = preferred != nil ? [preferred!] : available
+            let suffix: String
+            if let preferred {
+                suffix = "（使用安装账号 \(accountDescriptions[preferred.id] ?? preferred.id)）"
+            } else {
+                suffix = ""
+            }
+            await onLog?("检查更新 \(index + 1)/\(checkable.count)：\(app.name)\(suffix)")
+            for account in targets {
                 guard let storefront = account.storefront else { continue }
                 guard let info = await lookupVersion(appID: app.appID, storefront: storefront) else { continue }
                 if isUpdateAvailable(
@@ -123,5 +137,23 @@ enum UpdateChecker {
             }
         }
         return candidates
+    }
+
+    /// 从设备 iTunesMetadata 读出的账号或本机安装记录中，匹配已保存的账号档案。
+    private static func preferredAccount(
+        for app: InstalledApp,
+        available: [AccountProfile],
+        recordedAccountID: String?
+    ) -> AccountProfile? {
+        for hint in [app.ownerAccount, recordedAccountID] {
+            guard let hint else { continue }
+            let normalized = hint.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            guard !normalized.isEmpty else { continue }
+            for account in available where account.id.lowercased() == normalized
+                || account.email?.lowercased() == normalized {
+                return account
+            }
+        }
+        return nil
     }
 }
